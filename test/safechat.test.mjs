@@ -336,3 +336,31 @@ test('authenticated refresh endpoint is wired and old miner is never silently su
  assert.match(js,/Miner bạn chọn đã thay đổi/);
  assert.match(server,/case '\/api\/miners\/refresh'/);
 });
+
+
+test('paid Send always forces fresh offers even when an ordinary status refresh overlaps',async()=>{
+ let release,firstStarted;
+ const gate=new Promise(resolve=>{release=resolve});
+ const started=new Promise(resolve=>{firstStarted=resolve});
+ const seen=[],dir=fs.mkdtempSync(path.join(os.tmpdir(),'safechat-directory-race-'));
+ const engine=createEngine({
+   sdk:{runDirectSession:async()=>({channelId:CID,reply:'ok',settleTx:CID})},
+   api:chain,decodeAddress:x=>x,encodeAddress:x=>x,
+   miners:[],
+   discoverMiners:async(force,id)=>{
+     seen.push({force,id});
+     if(seen.length===1){firstStarted();await gate}
+     return validateMiners([miner]);
+   },
+   journalFile:path.join(dir,'journal.json')
+ });
+ engine.connect(ADDR);
+ const status=engine.status();
+ await started;
+ const sending=engine.send({minerId:miner.id,prompt:'Check latest miner offer',flop:'0.35'});
+ release();
+ await Promise.all([status,sending]);
+ await sleep(25);
+ assert.ok(seen.some(x=>x.force===true&&x.id===miner.id),'send must revalidate with fresh selected offer');
+ assert.equal((await engine.status()).job.stage,'settled');
+});
