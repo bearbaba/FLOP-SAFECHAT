@@ -513,3 +513,10 @@ test('manual miner and escrow remain usable while optional recommendation is run
  assert.doesNotMatch(js,/&&!!state\.minerId&&!state\.scanningMiner/);
  assert.match(js,/return seconds\+'s'/);
 });
+
+test('verified answer appears before settlement with explicit non-final payment status',()=>{
+ const js=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ assert.match(js,/verifiedPending:true/);
+ assert.match(js,/Output verified · awaiting settlement/);
+ assert.match(js,/job\.stage!=='settled'&&job\.prompt/);
+});
