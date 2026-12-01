@@ -28,12 +28,11 @@ export function createEngine({sdk,api,decodeAddress,encodeAddress,miners,discove
   if(!force&&minerCheckedAt&&now()-minerCheckedAt<45000&&(!preferredId||availableMiners.some(m=>m.id===preferredId)))return availableMiners;
   if(minerRefresh){
    await minerRefresh;
-   // An overlapping /api/state refresh may not have included the selected
-   // offer. Re-select from the fresh raw directory without another request.
-   if(preferredId&&!availableMiners.some(m=>m.id===preferredId)){
-    const preferred=await discoverMiners(false,preferredId);
-    if(preferred.some(m=>m.id===preferredId))availableMiners=preferred;
-   }
+   // /api/state may have started a cached status refresh just before Send.
+   // A paid request MUST still request current offers, even in this race.
+   const found=await discoverMiners(force,preferredId);
+   if(!Array.isArray(found)||!found.length)throw Error('No usable miner currently advertised');
+   availableMiners=found;minerError=null;minerCheckedAt=now();
    return availableMiners;
   }
   minerRefresh=(async()=>{
