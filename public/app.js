@@ -1,7 +1,8 @@
+import {connectToInjectedSubWallet} from './wallet-adapter.mjs';
 (()=>{'use strict';
 const $=id=>document.getElementById(id);
 const token=document.querySelector('meta[name="safechat-token"]')?.content;
-const state={wallet:null,ext:null,minerId:'',miners:[],activeChatId:null,signingId:null,busySigning:false,busySending:false,busyRefresh:false,lastChats:'',lastHistory:'',lastJob:'',mobilePanel:null};
+const state={wallet:null,ext:null,minerId:'',miners:[],activeChatId:null,signingId:null,busySigning:false,busySending:false,busyRefresh:false,lastChats:'',lastHistory:'',lastJob:'',mobilePanel:null,busyWallet:false};
 const short=(v,n=6)=>v&&v.length>n*2?v.slice(0,n)+'…'+v.slice(-n):v||'—';
 const stamp=n=>n?new Date(n).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}):'';
 function note(text,error=false){$('notice').textContent=text;$('notice').classList.toggle('error',error)}
@@ -34,6 +35,12 @@ function showPanel(type){
 }
 $('sidebarToggle').onclick=()=>showPanel('sidebar');
 $('walletToggle').onclick=()=>{
+ if(!state.wallet){
+  if(window.matchMedia('(min-width:1181px)').matches)$('appShell').classList.remove('wallet-collapsed');
+  else showPanel('wallet');
+  requestWalletAccess();
+  return;
+ }
  if(window.matchMedia('(min-width:1181px)').matches){$('appShell').classList.toggle('wallet-collapsed');return}
  showPanel('wallet');
 };
@@ -96,28 +103,59 @@ $('newChat').onclick=async()=>{
  try{await api('/api/chats/new',{});$('prompt').value='';state.lastHistory='';state.lastChats='';closePanels();await refresh();$('prompt').focus()}catch(e){note(e.message,true)}
 };
 async function enableSubWallet(){
- const injected=window.injectedWeb3?.['subwallet-js'];
- if(!injected)throw Error('Chưa phát hiện SubWallet. Cài extension vào Chrome rồi mở lại trang local.');
- const ext=await injected.enable('FLOP SafeChat');
- const accounts=(await ext.accounts.get()).filter(a=>!a.type||['sr25519','ed25519'].includes(a.type));
- if(!accounts.length)throw Error('SubWallet chưa cung cấp tài khoản cho ứng dụng.');
- state.ext=ext;
+ const {extension,accounts}=await connectToInjectedSubWallet(window);
+ state.ext=extension;
  const select=$('accounts'),previous=select.value;
  select.replaceChildren();
- for(const a of accounts){const opt=make('option','',(a.name||'Account')+' · '+short(a.address,8));opt.value=a.address;select.append(opt)}
+ for(const a of accounts){
+  const opt=make('option','',(a.name||'Account')+' · '+short(a.address,8));
+  opt.value=a.address;select.append(opt);
+ }
  if(accounts.some(x=>x.address===previous))select.value=previous;
  return accounts;
 }
-$('loadWallet').onclick=async()=>{try{await enableSubWallet();note('Đã tìm thấy tài khoản. Hãy chọn ví chỉ dành cho Testnet rồi nhấn Kết nối.')}catch(e){note(e.message,true)}};
-$('connect').onclick=async()=>{
+async function connectSelectedAccount(){
+ const address=$('accounts').value;
+ if(!state.ext || !address)throw Error('Select a Substrate account in SubWallet first.');
+ const linked=await api('/api/connect',{address});
+ state.wallet=linked.wallet;state.lastHistory='';state.lastChats='';
+ setText('walletStatus','Connected to SubWallet · '+short(linked.wallet,10)+'. You approve every transaction in the extension.');
+ note('Đã kết nối SubWallet. Mỗi giao dịch vẫn phải được bạn kiểm tra và phê duyệt.');
+ await refresh();
+ return linked;
+}
+async function requestWalletAccess({autoConnectSingle=true}={}){
+ if(state.busyWallet)return;
+ state.busyWallet=true;
+ $('loadWallet').disabled=true;$('connect').disabled=true;
+ setText('walletStatus','Waiting for SubWallet permission… Approve access to this localhost app in the extension popup.');
  try{
-  const address=$('accounts').value;if(!address)throw Error('Hãy nhấn Lấy tài khoản SubWallet trước.');
-  const result=await api('/api/connect',{address});state.wallet=result.wallet;state.lastHistory='';state.lastChats='';
-  note('Đã kết nối địa chỉ công khai. Không có seed hoặc private key nào được chuyển cho ứng dụng.');
-  await refresh();closePanels();
- }catch(e){note(e.message,true)}
+  const accounts=await enableSubWallet();
+  if(accounts.length===1&&autoConnectSingle){
+   await connectSelectedAccount();
+  }else{
+   const message=accounts.length===1?'Account available. Click Connect selected.':'SubWallet shared '+accounts.length+' accounts. Choose your Testnet account and click Connect selected.';
+   setText('walletStatus',message);
+   note('SubWallet đã cấp quyền. Chọn tài khoản Testnet trong mục Wallet để kết nối.');
+  }
+ }catch(e){
+  const message=String(e?.message||e);
+  setText('walletStatus',message);
+  note('SubWallet: '+message,true);
+ }finally{
+  state.busyWallet=false;
+  $('loadWallet').disabled=false;$('connect').disabled=false;
+ }
+}
+$('loadWallet').onclick=()=>requestWalletAccess();
+$('connect').onclick=async()=>{
+ if(state.busyWallet)return;
+ try{
+  if(!state.ext){await requestWalletAccess({autoConnectSingle:false});return}
+  await connectSelectedAccount();
+ }catch(e){setText('walletStatus',e.message);note('SubWallet: '+e.message,true)}
 };
-$('disconnect').onclick=async()=>{try{await api('/api/disconnect',{});state.wallet=null;state.ext=null;state.lastChats='';state.lastHistory='';$('accounts').replaceChildren(make('option','','Chưa tải ví'));await refresh();note('Đã ngắt kết nối. Lịch sử trò chuyện trong RAM đã được xóa.')}catch(e){note(e.message,true)}};
+$('disconnect').onclick=async()=>{try{await api('/api/disconnect',{});state.wallet=null;state.ext=null;state.lastChats='';state.lastHistory='';$('accounts').replaceChildren(make('option','','No account connected'));setText('walletStatus','Disconnected. Reconnect via SubWallet when you are ready.');await refresh();note('Đã ngắt kết nối. Lịch sử hội thoại trong RAM đã được xóa.')}catch(e){setText('walletStatus',e.message);note('SubWallet: '+e.message,true)}};
 function renderConversation(history,job,activeId){
  const key=JSON.stringify({activeId,history,stage:job?.stage,channelId:job?.channelId});
  if(key===state.lastHistory)return;state.lastHistory=key;
@@ -197,26 +235,26 @@ $('decline').onclick=async()=>{
 function renderState(s){
  state.wallet=s.wallet;state.miners=s.miners||[];state.activeChatId=s.activeChatId;
  const bal=s.balance===null?'—':s.balance, voucher=s.voucher===null?'—':s.voucher;
- setText('balance',bal+' FLOP');setText('voucherBalance',voucher+' Voucher');
- setText('wallet',s.wallet||'Chưa kết nối');setText('headerWallet',s.wallet?short(s.wallet,5):'Connect wallet');
+ setText('balance',bal+' FLOP');setText('voucherBalance',voucher);
+ setText('wallet',s.wallet||'Not connected');setText('headerWallet',s.wallet?short(s.wallet,5):'Connect Wallet');
  setText('block',s.block||'—');setText('sidebarBlock',s.block||'—');
  setText('sidebarMinerCount',s.minerDirectory?.error?'Unavailable':state.miners.length);
  $('netDot').classList.toggle('muted',!!s.error);
  const mInfo=s.minerDirectory;
- setText('minerInfo',mInfo?.error?'Danh bạ miner lỗi: '+mInfo.error:
-  state.miners.length+' miner ứng viên từ '+(mInfo?.source||'nguồn cộng đồng')+'. Không chính thức. Kiểm tra URL, model và chữ ký trước khi thanh toán.');
+ setText('minerInfo',mInfo?.error?'Miner directory error: '+mInfo.error:
+  state.miners.length+' candidate miners from '+(mInfo?.source||'independent directory')+'. Not official. Verify the miner, model and signing details.');
  showMinerOptions(state.miners);
  renderChats(s.chats||[],s.activeChatId);
  renderConversation(s.history||[],s.job,s.activeChatId);
  const job=s.job;
- const stages={starting:'Đang chuẩn bị phiên',opening:'Đang mở channel','waiting-for-miner':'Chờ miner trả lời',settling:'Đang settlement',settled:'Đã nhận kết quả settlement',unresolved:'Chưa xác định kết quả'};
- setText('session',job?(stages[job.stage]||job.stage)+(job.error?' · '+job.error:''):'Chưa có phiên nào');
- let voucherMsg='Voucher được xác nhận từ blockchain sau settlement. Testnet không cam kết phần thưởng Mainnet.';
+ const stages={starting:'Preparing session',opening:'Opening payment channel','waiting-for-miner':'Waiting for miner',settling:'Settling session',settled:'Settlement reported',unresolved:'Session unresolved'};
+ setText('session',job?(stages[job.stage]||job.stage)+(job.error?' · '+job.error:''):'No active session');
+ let voucherMsg='Voucher changes are checked on FLOP Testnet after settlement. No Mainnet reward is guaranteed.';
  if(job?.stage==='settled'){
   voucherMsg=job.voucherDelta&&job.voucherDelta!=='0.000000'?
-   'Đã thấy Voucher tăng +'+job.voucherDelta+' on-chain. Hãy đối chiếu với explorer.':
-   'Session đã báo settled, nhưng chưa quan sát được Voucher tăng on-chain. Kiểm tra explorer.';
- }else if(job?.stage==='unresolved')voucherMsg='Chưa thể xác nhận settlement hoặc Voucher. Không gửi lại prompt khi chưa kiểm tra channel.';
+   'On-chain Agent Voucher increase: +'+job.voucherDelta+'. Verify with the explorer.':
+   'Settlement reported, but no Voucher increase is confirmed on-chain yet. Check the explorer.';
+ }else if(job?.stage==='unresolved')voucherMsg='Settlement and Voucher are not confirmed. Check the channel before trying again.';
  setText('voucherStatus',voucherMsg);
  const id=job?.receipt?.channelId||job?.channelId||s.journal?.channelId;
  const link=$('receipt');
