@@ -56,6 +56,18 @@ The in-chat transaction tracker shows six **distinct observed milestones**: prep
 
 **Important:** If a session is currently opening/waiting for miner/settling, do not stop the local Node server or restart the app just to update the UI. Wait for confirmation or check the channel on Explorer first. A pre-existing unresolved session is blocked until on-chain status is independently reviewed.
 
+## RPC startup timeout / official Testnet availability
+
+The **only documented official FLOP Testnet WebSocket RPC** is `wss://testnet.flop.network`. SafeChat extends the FLOP SDK's default 10 s connection bound to **45 seconds** while retaining the expected genesis pin. It never silently falls back to Devnet or an unverified endpoint.
+
+Use the **read-only** diagnostic (does not connect to a wallet or sign/spend):
+    
+    npm.cmd run rpc:check
+
+It checks DNS, port 443, WebSocket RPC and the pinned chain genesis/header. If needed, set `FLOP_RPC_TIMEOUT_MS=60000` for Git Bash (`export FLOP_RPC_TIMEOUT_MS=60000`), or `$env:FLOP_RPC_TIMEOUT_MS="60000"` in PowerShell. Allowed range is 10000–120000 ms.
+
+If TCP is reachable but RPC still times out, the public RPC may be overloaded or blocked on your network. Try a different network to diagnose; do not replace it with Devnet or unknown endpoints. **Never remove or alter a pending session journal** to bypass a connection error. CI uses mocked RPC; it does not guarantee live network access.
+
 ## If an inference or settlement becomes unresolved
 
 Run:
