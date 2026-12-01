@@ -8,10 +8,10 @@ Independent local-first FLOP Testnet inference client under the bearbaba GitHub 
 
 - SubWallet extension only. No wallet import, seed phrase, private key, keystore, or backup-password route.
 - Signing requires a separate user click and explicit SubWallet approval.
-- Server-side hard cap of 0.95 Test FLOP escrow per session. Entire escrow can be paid; no guarantee of refund.
+- Server-side hard cap of 2 Test FLOP (default 0.95) escrow per session. Entire escrow can be paid; no guarantee of refund.
 - FLOP Testnet genesis pinned; one session at a time, with synchronous reservation before asynchronous balance checks.
 - Local-only HTTP server binds 127.0.0.1:8789, with strict Host/Origin, random API token, JSON limit and CSP.
-- Live miner discovery uses one pinned, independent directory (`https://flop.tensormesh.app/api/miners`). Results are filtered to acceptable HTTPS miner-host domains, models, valid Substrate SS58 checksums, and current minimum escrow ≤ 0.95 Test FLOP. The FLOP SDK must still verify miner registration and receipt on chain. This directory is not official FLOP Labs; its listings are candidates, not security endorsements.
+- Live miner discovery uses one pinned, independent directory (`https://flop.tensormesh.app/api/miners`). Results are filtered to acceptable HTTPS miner-host domains, models, valid Substrate SS58 checksums, and current minimum escrow ≤ 2 Test FLOP. The FLOP SDK must still verify miner registration and receipt on chain. This directory is not official FLOP Labs; its listings are candidates, not security endorsements.
 - Durable unresolved-session journal blocks duplicate attempts after process failure. No automatic replay.
 
 ## Run (Windows PowerShell)
@@ -28,7 +28,7 @@ Git Bash / macOS / Linux: use `npm` instead of `npm.cmd`. Existing installations
 
 Then open http://127.0.0.1:8789/ in Chrome with SubWallet, using a separate Testnet-only account. Do not use a wallet containing real funds.
 
-**Real paid-session code path is enabled:** the app looks up currently advertised miner candidates, permits the user to select one and confirm the escrow, routes signing to SubWallet, invokes `@flop-labs/sdk.runDirectSession`, displays the answer and settlement receipt, and compares pre-/post-session Agent Voucher balances from the on-chain asset. The directory may be offline or have no offers within the 0.95 cap; in that case no payment is initiated.
+**Real paid-session code path is enabled:** the app looks up currently advertised miner candidates, permits the user to select one and confirm the escrow, routes signing to SubWallet, invokes `@flop-labs/sdk.runDirectSession`, displays the answer and settlement receipt, and compares pre-/post-session Agent Voucher balances from the on-chain asset. The directory may be offline or have no offers within the 2 FLOP cap; in that case no payment is initiated.
 
 Each new message is a **new paid session**, but the last six exchanges are retained in memory while the local server is running for multi-turn context. Clear Chat or disconnect to remove this conversation from RAM. No chat history is written to disk. **End-to-end settlement on a real wallet has not yet been tested using this version**; the CI scenario simulates it. Treat this as an experimental Testnet client, not a guarantee of successful voucher generation.
 
