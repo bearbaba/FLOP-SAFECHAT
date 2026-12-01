@@ -72,7 +72,9 @@ If TCP is reachable but RPC still times out, the public RPC may be overloaded or
 
 ## If an inference or settlement becomes unresolved
 
-Run:
+Use **Xử lý phiên cũ** (Resolve previous session) on the channel card. The app checks finalized state, original wallet, SLA expiry and absence of settled turns/dispute/work. If eligible, explicitly approve a `computeChannel.timeout` transaction in SubWallet (estimated fee limit 0.03 Test FLOP; actual fee may vary). A matching finalized refund event and closed channel are required before unlocking. An already closed channel requires separate acknowledgment and is not labeled as a refund. Unknown recovery submissions remain locked; no automatic retries. Live wallet recovery is not yet validated end-to-end.
+
+For read-only journal diagnostics, run:
 
     npm.cmd run recovery
 
