@@ -520,3 +520,15 @@ test('verified answer appears before settlement with explicit non-final payment 
  assert.match(js,/Output verified · awaiting settlement/);
  assert.match(js,/job\.stage!=='settled'&&job\.prompt/);
 });
+
+
+test('model selector exposes only Qwen3-14B and Qwen3-8B and pins the exact offer for payment',()=>{
+ const js=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ assert.match(js,/const CHAT_MODELS=\['qwen\/qwen3-14b','qwen\/qwen3-8b'\]/);
+ assert.match(js,/for\(const model of CHAT_MODELS\)/);
+ assert.match(js,/option\.disabled=!miners\.some\(x=>x\.model===model\)/);
+ assert.match(js,/if\(state\.minerId&&!m\)\{state\.missingMiner=true;state\.minerId='';\}/);
+ assert.match(js,/if\(!m&&!state\.manualMiner&&!state\.missingMiner\)/);
+ assert.match(js,/const m=pickModelMiner\(e\.target\.value,state\.miners\)/);
+ assert.match(js,/minerId=state\.minerId,flop=/);
+});
