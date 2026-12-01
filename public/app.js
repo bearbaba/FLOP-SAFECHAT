@@ -2,7 +2,7 @@ import {connectToInjectedSubWallet} from './wallet-adapter.mjs';
 (()=>{'use strict';
 const $=id=>document.getElementById(id);
 const token=document.querySelector('meta[name="safechat-token"]')?.content;
-const state={wallet:null,ext:null,minerId:'',miners:[],activeChatId:null,signingId:null,busySigning:false,busySending:false,busyRefresh:false,lastChats:'',lastHistory:'',lastJob:'',mobilePanel:null,busyWallet:false,busyChat:false,recommended:null,scanningMiner:false,autoScanStarted:false};
+const state={wallet:null,ext:null,minerId:'',miners:[],activeChatId:null,signingId:null,busySigning:false,busySending:false,busyRefresh:false,lastChats:'',lastHistory:'',lastJob:'',mobilePanel:null,busyWallet:false,busyChat:false,recommended:null,scanningMiner:false,autoScanStarted:false,lastScanAt:0,locked:false};
 const short=(v,n=6)=>v&&v.length>n*2?v.slice(0,n)+'…'+v.slice(-n):v||'—';
 const stamp=n=>n?new Date(n).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}):'';
 function note(text,error=false){$('notice').textContent=text;$('notice').classList.toggle('error',error)}
@@ -54,61 +54,26 @@ document.querySelectorAll('[data-prompt]').forEach(btn=>btn.addEventListener('cl
  $('prompt').value=btn.dataset.prompt||'';$('prompt').focus();
 }));
 function showMinerOptions(miners){
- const select=$('miner');
- const advanced=$('advancedMiners').checked;
- const recommended=state.recommended;
- const shown=advanced?miners:miners.filter(m=>m.id===recommended?.id&&m.miner===recommended?.miner);
- const optionsKey=String(advanced)+'|'+(recommended?.id||'')+'|'+shown.map(x=>x.id+':'+x.minFlop).join('|');
- if(select.dataset.optionsKey===optionsKey)return;
- select.dataset.optionsKey=optionsKey;
- const desired=state.minerId||select.value;
- select.replaceChildren();
- if(!shown.length){const opt=make('option','', 'Chưa có miner được đề xuất');opt.value='';select.append(opt);state.minerId='';setText('modelBadge','Chưa có miner');return}
- const placeholder=make('option','','Chọn miner');placeholder.value='';select.append(placeholder);
- for(const m of shown){
-  const opt=make('option','',(m.id===recommended?.id?'Đề xuất · ':'Chưa xác minh · ')+short(m.miner,6)+' · '+m.model.replace('qwen/','')+' · '+m.minFlop+' FLOP');opt.value=m.id;opt.title=m.miner+' · '+m.endpoint;select.append(opt);
- }
- select.value=shown.some(x=>x.id===desired)?desired:!advanced&&shown.length===1?shown[0].id:'';
- state.minerId=select.value;
- setText('modelBadge',miners.find(x=>x.id===state.minerId)?.model.replace('qwen/','')||'Chọn miner');
+ const m=miners.find(x=>x.id===state.recommended?.id&&x.miner===state.recommended?.miner);
+ state.minerId=m?.id||'';
+ const label=$('autoMinerLabel');
+ setText('autoMinerLabel',m?'Auto miner · '+m.model.split('/').at(-1):state.scanningMiner?'Auto miner · Đang tìm':'Auto miner · Chưa sẵn sàng');
+ label.title=m?m.miner+' · '+m.endpoint+' · settlement block '+state.recommended.block+' · tối thiểu '+m.minFlop+' FLOP':'Chỉ chọn miner account có bằng chứng settlement gần đây; không bảo đảm lần tiếp theo.';
+ setText('modelBadge',m?m.model.split('/').at(-1):'Auto miner');
+ $('refreshMiners').hidden=!!m||state.scanningMiner||state.locked;
 }
 async function scanMiner(){
- if(state.scanningMiner)return;
- state.scanningMiner=true;$('scanMiner').disabled=true;
- setText('minerEvidence','Đang kiểm tra tối đa 24 block finalized · Không ký hoặc tiêu FLOP.');
+ if(state.scanningMiner||state.busySending||state.busySigning)return;
+ state.scanningMiner=true;state.lastScanAt=Date.now();state.recommended=null;
+ $('send').disabled=true;showMinerOptions(state.miners);
  try{
   const result=await api('/api/miners/recommend',{});
   state.recommended=result.recommended||null;
-  $('miner').dataset.optionsKey='';
-  showMinerOptions(state.miners);
-  setText('minerEvidence',state.recommended?'Miner '+short(state.recommended.miner,6)+' có settlement tại block '+state.recommended.block+'. Không bảo đảm phiên tiếp theo.':'Chưa thấy miner phù hợp có settlement trong '+result.scanned+' block đã đọc'+(result.failed?' ('+result.failed+' lỗi RPC)':'')+'. Không tự chọn ngẫu nhiên.');
- }catch(e){state.recommended=null;$('miner').dataset.optionsKey='';showMinerOptions(state.miners);setText('minerEvidence','Không xác minh được settlement: '+e.message)}
- finally{state.scanningMiner=false;$('scanMiner').disabled=false;await refresh()}
+  setText('minerEvidence',state.recommended?'Settlement block '+state.recommended.block:'Không tự chọn ngẫu nhiên');
+ }catch(e){state.recommended=null;setText('minerEvidence','Không xác minh được settlement: '+e.message)}
+ finally{state.scanningMiner=false;showMinerOptions(state.miners);await refresh()}
 }
-$('scanMiner').onclick=scanMiner;
-$('advancedMiners').onchange=()=>{state.minerId='';$('miner').value='';$('miner').dataset.optionsKey='';showMinerOptions(state.miners);void refresh()};
-$('miner').addEventListener('change',e=>{
- state.minerId=e.target.value;
- const m=state.miners.find(x=>x.id===state.minerId);
- setText('modelBadge',m?.model.replace('qwen/','')||'Chọn miner');
- if(m)note('Miner: '+short(m.miner)+' · '+m.model+' · escrow tối thiểu '+m.minFlop+' Test FLOP. Mỗi tin nhắn là một giao dịch riêng.');
- void refresh();
-});
-$('refreshMiners').onclick=async()=>{
- const button=$('refreshMiners'),previous=$('miner').value;
- button.disabled=true;
- note('Đang cập nhật danh sách miner từ nguồn Testnet…');
- try{
-  const fresh=await api('/api/miners/refresh',{});
-  state.miners=fresh.miners||[];
-  showMinerOptions(state.miners);
-  if(previous&&!state.miners.some(m=>m.id===previous))
-   note('Miner bạn chọn đã thay đổi hoặc không còn khả dụng. Đã cập nhật danh sách; vui lòng kiểm tra lại miner và giá trước khi gửi.',true);
-  else
-   note('Đã cập nhật '+state.miners.length+' miner. Kiểm tra tên miner, địa chỉ và phí trước khi gửi.');
- }catch(e){note('Không thể cập nhật danh sách miner: '+e.message+'. Chưa có giao dịch nào được gửi.',true)}
- finally{button.disabled=false;await refresh()}
-};
+$('refreshMiners').onclick=scanMiner;
 async function chatAction(path,body,onSuccess){
  if(state.busyChat||state.busySending||state.busySigning)return;
  state.busyChat=true;
@@ -265,7 +230,7 @@ function renderConversation(history,job,activeId,locked=false){
 async function send(){
  if(state.busySending||$('send').disabled)return;
  if(state.busyChat||state.scanningMiner)return;
- const prompt=$('prompt').value.trim(),minerId=$('miner').value,flop=$('amount').value;
+ const prompt=$('prompt').value.trim(),minerId=state.minerId,flop='0.95';
  try{
   if(!state.wallet)throw Error('Hãy kết nối một ví SubWallet Testnet riêng trước khi gửi.');
   if(!prompt)throw Error('Hãy nhập nội dung câu hỏi.');
@@ -397,7 +362,7 @@ function renderSessionTracker(s){
    :'Không có channel ID đã lưu. Không đủ bằng chứng để khẳng định phiên đã thanh toán hay thất bại.';
  }
  if(s.pending)alert='Đang chờ chữ ký. Không đóng cửa sổ, không gửi lại prompt; chỉ ký nếu đúng ví và mạng FLOP Testnet.';
- else if(failed)alert='Ứng dụng đã khôi phục một nhật ký phiên chưa được xác minh. Chưa có bằng chứng Voucher tăng. Đừng gửi lại prompt, xóa journal hoặc ký khoản khác trước khi kiểm tra on-chain.';
+ else if(failed)alert='Phiên cũ chưa xác minh quyết toán. Gửi mới đã khóa để tránh trả phí trùng.';
  else if(running&&elapsed>20*60*1000)alert='Đã chờ trên 20 phút. Điều này không chứng minh phiên thất bại; hãy kiểm tra Explorer. Đừng gửi lại hoặc tự xóa khóa phiên.';
  else if(running)alert='Phiên đang chạy. Không gửi lại prompt hoặc đóng terminal cho đến khi có kết quả xác minh.';
  $('trackerTitle').textContent=title;$('trackerSubtitle').textContent=subtitle;
@@ -406,7 +371,7 @@ function renderSessionTracker(s){
  if(channelReady)link.href='https://testnet.flopscan.io/channels/'+channel;
 }
 function renderState(s){
- state.wallet=s.wallet;state.miners=s.miners||[];state.activeChatId=s.activeChatId;
+ state.wallet=s.wallet;state.miners=s.miners||[];state.activeChatId=s.activeChatId;state.locked=!!s.locked;
  const bal=s.balance===null?'—':s.balance, voucher=s.voucher===null?'—':s.voucher;
  setText('balance',bal+' FLOP');setText('voucherBalance',voucher);
  setText('wallet',s.wallet||'Not connected');setText('headerWallet',s.wallet?short(s.wallet,5):'Connect Wallet');
@@ -437,22 +402,24 @@ function renderState(s){
  if(!link.hidden)link.href='https://testnet.flopscan.io/channels/'+id;
  const unresolved=!!s.locked&&!SESSION_ACTIVE.includes(job?.stage);
  $('blocker').hidden=!unresolved;
- if(unresolved)setText('blocker','Session is unresolved. Check the on-chain channel; do not resend. Recovery only after independent verification.');
+ if(unresolved)setText('blocker','Payment locked · See channel card.');
  state.signingId=s.pending?.id??null;
  $('signBox').hidden=!s.pending;
  if(s.pending)setText('signInfo','Loại: '+s.pending.kind+'\nTài khoản: '+s.pending.address+'\nNội dung rút gọn: '+s.pending.preview+'\nHãy kiểm tra chi tiết và mạng trong SubWallet trước khi ký.');
  const running=SESSION_ACTIVE.includes(job?.stage)||!!s.pending||state.busySending;
- const reason=s.locked?'Phiên trước chưa xác minh · Không gửi lại trước khi kiểm tra channel.'
+ const reason=s.locked?'Phiên cũ đang khóa thanh toán.'
    :running?'Phiên đang xử lý · Không mở thêm giao dịch.'
    :s.error||!s.block?'RPC chưa sẵn sàng · Chưa thể gửi.'
    :!s.wallet?'Kết nối SubWallet Testnet để tiếp tục.'
-   :s.minerDirectory?.error||!state.miners.length?'Chưa có miner khả dụng · Làm mới danh sách.'
-   :!state.minerId?'Chưa chọn miner có bằng chứng · Nhấn ✓ để kiểm tra hoặc mở Nâng cao.':'Sẵn sàng · Mỗi prompt trả phí riêng, kiểm tra escrow trước khi ký.';
+   :s.minerDirectory?.error||!state.miners.length?'Chưa có miner khả dụng.'
+   :state.scanningMiner?'Đang tìm miner…':!state.minerId?'Chưa tìm thấy miner phù hợp.':'Sẵn sàng · Mỗi tin nhắn cần ký trong SubWallet.';
  const ready=!s.locked&&!running&&!s.error&&!!s.block&&!!s.wallet&&!s.minerDirectory?.error&&state.miners.length>0&&!!state.minerId&&!state.scanningMiner;
  $('send').disabled=!ready;
+ $('prompt').disabled=!!s.locked||running;
+ $('sendReadiness').hidden=!!s.locked;
  $('sendReadiness').dataset.ready=String(ready);
  setText('sendReadiness',reason);
- if(!state.autoScanStarted&&!running&&!s.error&&state.miners.length){state.autoScanStarted=true;void scanMiner()}
+ if(!running&&!s.error&&state.miners.length&&!state.scanningMiner&&(!state.autoScanStarted||(!state.minerId&&Date.now()-state.lastScanAt>=90000&&!s.locked))){state.autoScanStarted=true;void scanMiner()}
 }
 let refreshTail=Promise.resolve();
 function refresh(){
