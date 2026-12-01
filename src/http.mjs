@@ -49,6 +49,8 @@ export function createLocalServer(engine,token){
     case '/api/chats/delete':out=engine.deleteChat(body.id);break;
     case '/api/miners/refresh':out=await engine.refreshDirectory();break;
     case '/api/miners/recommend':out=await engine.recommendMiner();break;
+    case '/api/recovery/check':out=await engine.checkRecovery();break;
+    case '/api/recovery/submit':out=await engine.recoverChannel();break;
     case '/api/send':out=await engine.send(body);break;
     case '/api/signed':out=engine.signed(body);break;
     default:return failure(res,404,'Not found');
