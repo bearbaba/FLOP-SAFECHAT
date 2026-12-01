@@ -8,6 +8,7 @@ import http from 'node:http';
 import {POLICY,rawFlop,cleanPrompt,httpsEndpoint,validateMiners} from '../src/policy.mjs';
 import {createEngine} from '../src/engine.mjs';
 import {createLocalServer} from '../src/http.mjs';
+import {parseMinerDirectory,createMinerDiscovery} from '../src/miners.mjs';
 const ADDR='5CuBAL9iwTyt15ZQA61oL9de2wZHzTmyCXTDkUjKhMdEhkvQ';
 const CID='0x'+'9a'.repeat(32);
 const miner={id:'public-1',label:'Demo public candidate',miner:ADDR,model:'qwen/qwen3-1.7b',endpoint:'https://no201.flopnode202.shop',minFlop:'0.35'};
@@ -95,4 +96,58 @@ test('two concurrent requests cannot bypass single-session guard before RPC resp
  engine.connect(ADDR);const first=engine.send({minerId:'public-1',prompt:'First',flop:'0.35'});await entered;
  await assert.rejects(engine.send({minerId:'public-1',prompt:'Second',flop:'0.35'}),/already running/);
  release();await first;await sleep(25);assert.equal((await engine.status()).job.stage,'settled');
+});
+
+
+test('live miner index selects eligible Qwen3 offers and refuses untrusted origins/expensive offers',()=>{
+ const realMiner='5GpF3ztimbYePQTQymbnjr6VKhkpYbphggmkLVPEm4dydDaK';
+ const payload={data:[
+  {miner:realMiner,model:'qwen/qwen3-8b',endpoint:'https://edge-24.f.tensormesh.app',minEscrowFlop:0.9},
+  {miner:realMiner,model:'qwen/qwen3-8b',endpoint:'https://127.0.0.1',minEscrowFlop:0.9},
+  {miner:realMiner,model:'qwen/qwen3-8b',endpoint:'https://evil.example',minEscrowFlop:0.9},
+  {miner:realMiner,model:'qwen/qwen3-14b',endpoint:'https://edge-30.f.tensormesh.app',minEscrowFlop:3.5},
+  {miner:realMiner,model:'foreign/model',endpoint:'https://edge-40.f.tensormesh.app',minEscrowFlop:0.9}
+ ]};
+ const entries=parseMinerDirectory(payload,{decodeAddress:x=>x,encodeAddress:x=>x});
+ assert.equal(entries.length,1);
+ assert.equal(entries[0].minFlop,'0.9');
+ assert.equal(entries[0].endpoint,'https://edge-24.f.tensormesh.app');
+ assert.equal(entries[0].miner,realMiner);
+ assert.match(entries[0].id,/^miner-[a-f0-9]{12}$/);
+});
+
+test('paid session obtains fresh miner before opening and measures Voucher from assets pallet on chain',async()=>{
+ const minerAddress='5GpF3ztimbYePQTQymbnjr6VKhkpYbphggmkLVPEm4dydDaK';
+ const directoryData={data:[{miner:minerAddress,model:'qwen/qwen3-8b',endpoint:'https://edge-24.f.tensormesh.app',minEscrowFlop:0.9}]};
+ let requests=0,vouchers=0n,settled=false;
+ const discovery=createMinerDiscovery({decodeAddress:x=>x,encodeAddress:x=>x,fetchImpl:async(u)=>{requests++;assert.equal(u,POLICY.indexer+'/api/miners');return{ok:true,json:async()=>directoryData}}});
+ const testChain={...chain,query:{...chain.query,
+   retainedBootstrap:{configuration:async()=>({toJSON:()=>({deployment:{instruments:['0xasset']}})})},
+   assets:{account:async()=>({isSome:true,unwrap:()=>({balance:{toBigInt:()=>vouchers}})})}
+ }};
+ const sdk={runDirectSession:async args=>{
+   assert.equal(args.miner,minerAddress);assert.equal(args.endpoint,'https://edge-24.f.tensormesh.app');
+   assert.equal(args.maxFlop,900000000000000000n);
+   await args.onPrepared({channelId:CID});
+   await args.onVerified({output:new TextEncoder().encode('{"content":"The paid answer"}')});
+   vouchers=900000000000000000n;settled=true;
+   return{channelId:CID,reply:'The paid answer',settleTx:CID,settlement:{minerPaid:900000000000000000n,cooperative:true}};
+ }};
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'safechat-paid-'));
+ const engine=createEngine({sdk,api:testChain,decodeAddress:x=>x,encodeAddress:x=>x,miners:[],discoverMiners:discovery.load,journalFile:path.join(dir,'journal.json')});
+ engine.connect(ADDR);
+ const offer=(await engine.status()).miners[0];assert.ok(offer);assert.equal((await engine.status()).voucher,'0.000000');
+ await engine.send({minerId:offer.id,prompt:'Tell me a fact',flop:'0.9'});
+ await sleep(30);
+ const state=await engine.status();
+ assert.equal(settled,true);assert.equal(state.job.stage,'settled');assert.equal(state.job.receipt.channelId,CID);
+ assert.equal(state.job.receipt.cooperative,true);assert.equal(state.voucher,'0.900000');assert.equal(state.job.voucherDelta,'0.900000');
+ assert.equal(state.locked,false);assert.ok(requests>=1);
+});
+
+test('cannot spend after miner disappears or directory becomes unavailable',async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'safechat-offline-'));
+ const e=createEngine({sdk:{runDirectSession:()=>{throw Error('Should never open a channel')}},api:chain,decodeAddress:x=>x,encodeAddress:x=>x,miners:[],discoverMiners:async()=>{throw Error('Indexer unavailable')},journalFile:path.join(dir,'journal.json')});
+ e.connect(ADDR);await assert.rejects(e.send({minerId:'miner-any',prompt:'Hello',flop:'0.9'}),/Indexer unavailable/);
+ assert.equal(fs.existsSync(path.join(dir,'journal.json')),false);
 });
