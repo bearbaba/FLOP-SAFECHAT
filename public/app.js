@@ -64,12 +64,12 @@ function showMinerOptions(miners){
 }
 async function scanMiner(){
  if(state.scanningMiner||state.busySending||state.busySigning)return;
- state.scanningMiner=true;state.lastScanAt=Date.now();state.recommended=null;
+ state.scanningMiner=true;state.lastScanAt=Date.now();
  $('send').disabled=true;showMinerOptions(state.miners);
  try{
   const result=await api('/api/miners/recommend',{});
   state.recommended=result.recommended||null;
-  setText('minerEvidence',state.recommended?'Settlement block '+state.recommended.block:'Không tự chọn ngẫu nhiên');
+  setText('minerEvidence',state.recommended?'Settlement block '+state.recommended.block:result.timedOut?'RPC chậm; hết thời hạn quét. Không tự chọn ngẫu nhiên':'Không tự chọn ngẫu nhiên');
  }catch(e){state.recommended=null;setText('minerEvidence','Không xác minh được settlement: '+e.message)}
  finally{state.scanningMiner=false;showMinerOptions(state.miners);await refresh()}
 }
@@ -316,7 +316,7 @@ $('recoverChannel').onclick=async()=>{
   }
   button.textContent='Đang xử lý…';
   const result=await api('/api/recovery/submit',{channelId:check.channelId,kind:check.kind});
-  state.recommended=null;state.minerId='';state.autoScanStarted=false;
+  state.autoScanStarted=false;
   note(result.kind==='refunded'?'Đã xác minh hoàn escrow và đóng channel. Có thể chat mới.':'Channel đã đóng finalized. Đã mở khóa chat; kiểm tra kết quả thanh toán trên Explorer.');
  }catch(e){note('Chưa xử lý được phiên: '+e.message,true)}
  finally{state.busyRecovery=false;button.disabled=false;button.textContent='Xử lý phiên cũ';await refresh()}
@@ -436,14 +436,14 @@ function renderState(s){
    :s.error||!s.block?'RPC chưa sẵn sàng · Chưa thể gửi.'
    :!s.wallet?'Kết nối SubWallet Testnet để tiếp tục.'
    :s.minerDirectory?.error||!state.miners.length?'Chưa có miner khả dụng.'
-   :state.scanningMiner?'Đang tìm miner…':!state.minerId?'Chưa tìm thấy miner phù hợp.':'Sẵn sàng · Mỗi tin nhắn cần ký trong SubWallet.';
+   :state.scanningMiner?'Đang tìm miner…':!state.minerId?'Chưa tìm thấy miner có settlement gần đây · Có thể nhấn ↻ để thử lại.':'Sẵn sàng · Mỗi tin nhắn cần ký trong SubWallet.';
  const ready=!s.locked&&!running&&!s.error&&!!s.block&&!!s.wallet&&!s.minerDirectory?.error&&state.miners.length>0&&!!state.minerId&&!state.scanningMiner;
  $('send').disabled=!ready;
  $('prompt').disabled=!!s.locked||running;
  $('sendReadiness').hidden=!!s.locked;
  $('sendReadiness').dataset.ready=String(ready);
  setText('sendReadiness',reason);
- if(!running&&!s.error&&state.miners.length&&!state.scanningMiner&&(!state.autoScanStarted||(!state.minerId&&Date.now()-state.lastScanAt>=90000&&!s.locked))){state.autoScanStarted=true;void scanMiner()}
+ if(!running&&!s.error&&state.miners.length&&!state.scanningMiner&&(!state.autoScanStarted||(!state.minerId&&Date.now()-state.lastScanAt>=45000&&!s.locked))){state.autoScanStarted=true;void scanMiner()}
 }
 let refreshTail=Promise.resolve();
 function refresh(){
