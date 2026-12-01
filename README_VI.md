@@ -54,7 +54,7 @@ Giao diện dạng 3 khu vực theo phong cách chat hiện đại: **sidebar t�
 
 ## Miner đề xuất dựa trên settlement
 
-Mặc định SafeChat tìm tối đa 24 block finalized gần nhất trên RPC chính thức, đối chiếu extrinsic settle/certificateSettle đã ký, ExtrinsicSuccess và sự kiện Settled có đúng channel ID với địa chỉ miner trong danh bạ. Tối đa một kết quả đề xuất; nếu không có bằng chứng, danh sách mặc định để trống. Miner của journal chưa xử lý không được đề xuất. Nút ✓ quét lại; kết quả được cache 60 giây để giảm tải RPC. Chế độ Nâng cao cho phép người dùng tự xem các ứng viên chưa xác minh; không tự động chọn hay trả phí.
+Mặc định SafeChat tìm tối đa 24 block finalized gần nhất trên RPC chính thức, đối chiếu extrinsic settle/certificateSettle đã ký, ExtrinsicSuccess và sự kiện Settled có đúng channel ID với địa chỉ miner trong danh bạ. Tối đa một kết quả đề xuất; nếu không có bằng chứng, danh sách mặc định để trống. Miner của journal chưa xử lý không được đề xuất. Giao diện tự chọn một miner account có bằng chứng phù hợp, không hiện danh sách thủ công. Nút ↻ chỉ xuất hiện nếu chưa tìm thấy miner; kết quả cache 60 giây để giảm tải RPC. Mọi lần gửi vẫn yêu cầu xác nhận riêng.
 
 Bằng chứng chỉ xác nhận miner account từng có settlement, không chứng minh endpoint/model hiện tại đã phục vụ phiên đó hoặc đảm bảo inference tiếp theo. Quét ngắn có thể bỏ sót miner hoạt động tốt; nếu RPC lỗi hoặc không có dữ liệu, không suy diễn miner hoạt động. SDK vẫn cần xác minh miner và receipt; không bỏ khóa journal cũ.
 
