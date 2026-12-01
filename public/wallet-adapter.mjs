@@ -1,7 +1,7 @@
 // Wallet bridge: only public account metadata and explicit extension signing.
 // Never imports, exports or handles seed phrases / private keys.
 export function isSubstrateAccount(account){
-  return Boolean(account && typeof account.address==='string' && account.address.length>20 &&
+  return Boolean(account && typeof account.address==='string' && /^[1-9A-HJ-NP-Za-km-z]{45,60}$/.test(account.address) &&
     (!account.type || ['sr25519','ed25519','ecdsa'].includes(account.type)));
 }
 export async function connectToInjectedSubWallet(browser,{retries=12,delayMs=100}={}){
@@ -12,7 +12,7 @@ export async function connectToInjectedSubWallet(browser,{retries=12,delayMs=100
     if(i<retries)await new Promise(resolve=>setTimeout(resolve,delayMs));
   }
   if(!provider || typeof provider.enable!=='function'){
-    throw new Error('SubWallet extension was not detected. Open this localhost page in Chrome with SubWallet enabled, unlock the extension, then refresh.');
+    throw new Error('SubWallet extension was not detected. Open this localhost page in Chrome with SubWallet enabled, unlock the extension, then refresh. You can also try http://localhost:8789/.');
   }
   let extension;
   try{extension=await provider.enable('FLOP SafeChat')}
