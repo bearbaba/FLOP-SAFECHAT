@@ -2,7 +2,7 @@ import {connectToInjectedSubWallet} from './wallet-adapter.mjs';
 (()=>{'use strict';
 const $=id=>document.getElementById(id);
 const token=document.querySelector('meta[name="safechat-token"]')?.content;
-const state={wallet:null,ext:null,minerId:'',miners:[],activeChatId:null,signingId:null,busySigning:false,busySending:false,busyRefresh:false,lastChats:'',lastHistory:'',lastJob:'',mobilePanel:null,busyWallet:false};
+const state={wallet:null,ext:null,minerId:'',miners:[],activeChatId:null,signingId:null,busySigning:false,busySending:false,busyRefresh:false,lastChats:'',lastHistory:'',lastJob:'',mobilePanel:null,busyWallet:false,busyChat:false};
 const short=(v,n=6)=>v&&v.length>n*2?v.slice(0,n)+'…'+v.slice(-n):v||'—';
 const stamp=n=>n?new Date(n).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}):'';
 function note(text,error=false){$('notice').textContent=text;$('notice').classList.toggle('error',error)}
@@ -89,6 +89,26 @@ $('refreshMiners').onclick=async()=>{
  }catch(e){note('Không thể cập nhật danh sách miner: '+e.message+'. Chưa có giao dịch nào được gửi.',true)}
  finally{button.disabled=false;await refresh()}
 };
+async function chatAction(path,body,onSuccess){
+ if(state.busyChat||state.busySending||state.busySigning)return;
+ state.busyChat=true;
+ $('newChat').disabled=true;
+ try{
+  await api(path,body);
+  state.lastHistory='';state.lastChats='';state.lastJob='';
+  if(onSuccess)onSuccess();
+  note('Đã cập nhật hội thoại.');
+ }catch(e){
+  if(e.message==='Chat does not exist'){
+   state.lastChats='';
+   note('Hội thoại cũ không còn trong bộ nhớ. Đã yêu cầu tải lại danh sách.');
+  }else note(e.message,true);
+ }finally{
+  await refresh();
+  state.busyChat=false;
+  $('newChat').disabled=false;
+ }
+}
 function renderChats(chats,activeId){
  const key=JSON.stringify({chats,activeId});
  if(key===state.lastChats)return;state.lastChats=key;
@@ -105,17 +125,17 @@ function renderChats(chats,activeId){
   item.append(icon,info);
   item.onclick=async()=>{
    if(chat.id===state.activeChatId){closePanels();return}
-   try{await api('/api/chats/select',{id:chat.id});state.activeChatId=chat.id;state.lastHistory='';state.lastJob='';closePanels();await refresh()}catch(e){note(e.message,true)}
+   await chatAction('/api/chats/select',{id:chat.id},closePanels)
   };
   const del=make('button','chat-delete','×');del.type='button';del.title='Xóa cuộc trò chuyện';del.setAttribute('aria-label','Xóa '+chat.title);
-  del.onclick=async e=>{e.stopPropagation();if(!confirm('Xóa hội thoại này khỏi bộ nhớ RAM? Giao dịch on-chain vẫn tồn tại.'))return;
-   try{await api('/api/chats/delete',{id:chat.id});state.lastHistory='';state.lastChats='';await refresh()}catch(err){note(err.message,true)}
+  del.onclick=async e=>{e.stopPropagation();if(state.busyChat)return;if(!confirm('Xóa hội thoại này khỏi bộ nhớ RAM? Giao dịch on-chain vẫn tồn tại.'))return;
+   await chatAction('/api/chats/delete',{id:chat.id})
   };
   item.append(del);list.append(item);
  }
 }
 $('newChat').onclick=async()=>{
- try{await api('/api/chats/new',{});$('prompt').value='';state.lastHistory='';state.lastChats='';closePanels();await refresh();$('prompt').focus()}catch(e){note(e.message,true)}
+ await chatAction('/api/chats/new',{},()=>{$('prompt').value='';closePanels();$('prompt').focus()})
 };
 async function enableSubWallet(){
  const {extension,accounts}=await connectToInjectedSubWallet(window);
@@ -224,6 +244,7 @@ function renderConversation(history,job,activeId,locked=false){
 }
 async function send(){
  if(state.busySending||$('send').disabled)return;
+ if(state.busyChat)return;
  const prompt=$('prompt').value.trim(),minerId=$('miner').value,flop=$('amount').value;
  try{
   if(!state.wallet)throw Error('Hãy kết nối một ví SubWallet Testnet riêng trước khi gửi.');
@@ -412,12 +433,17 @@ function renderState(s){
  $('sendReadiness').dataset.ready=String(ready);
  setText('sendReadiness',reason);
 }
-async function refresh(){
- if(state.busyRefresh)return;
+let refreshTail=Promise.resolve();
+function refresh(){
+ const next=refreshTail.then(readState);
+ refreshTail=next.catch(()=>{});
+ return next;
+}
+async function readState(){
  state.busyRefresh=true;
  try{const s=await api('/api/state');renderState(s)}catch(e){$('send').disabled=true;$('sendReadiness').dataset.ready='false';setText('sendReadiness','Không đọc được trạng thái local · Chưa thể gửi.');note('Không đọc được trạng thái local: '+e.message,true)}
  finally{state.busyRefresh=false}
 }
 window.addEventListener('resize',()=>{if(!window.matchMedia('(max-width:1180px)').matches)closePanels()});
-refresh();setInterval(refresh,2500);
+refresh();setInterval(()=>{if(!state.busyRefresh&&!state.busyChat)refresh()},2500);
 })();
