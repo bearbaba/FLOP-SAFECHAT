@@ -33,10 +33,16 @@ function showPanel(type){
  state.mobilePanel=type;shade();
 }
 $('sidebarToggle').onclick=()=>showPanel('sidebar');
-$('walletToggle').onclick=()=>showPanel('wallet');
-$('closeWallet').onclick=closePanels;
+$('walletToggle').onclick=()=>{
+ if(window.matchMedia('(min-width:1181px)').matches){$('appShell').classList.toggle('wallet-collapsed');return}
+ showPanel('wallet');
+};
+$('closeWallet').onclick=()=>{
+ if(window.matchMedia('(min-width:1181px)').matches)$('appShell').classList.add('wallet-collapsed');
+ else closePanels();
+};
 $('shade').onclick=closePanels;
-window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!(!$('signBox').hidden)){closePanels()}});
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('signBox').hidden)closePanels()});
 document.querySelectorAll('[data-prompt]').forEach(btn=>btn.addEventListener('click',()=>{
  $('prompt').value=btn.dataset.prompt||'';$('prompt').focus();
 }));
@@ -71,9 +77,9 @@ function renderChats(chats,activeId){
   const icon=make('span','chat-icon','▢');
   const info=make('span','chat-meta');info.append(make('span','chat-name',chat.title||'Cuộc trò chuyện'));
   info.append(make('span','chat-detail',chat.count?chat.count+' tin nhắn · '+stamp(chat.updatedAt):'New conversation'));
-  const open=make('button','', '');open.type='button';open.setAttribute('aria-label','Mở '+(chat.title||'hội thoại'));
-  open.style.cssText='all:unset;cursor:pointer;display:contents';
-  // Use a full clickable row; delete is an independent button.
+  item.tabIndex=0;item.setAttribute('role','button');
+  item.setAttribute('aria-label','Mở '+(chat.title||'hội thoại'));
+  item.onkeydown=e=>{if(e.target===item&&(e.key==='Enter'||e.key===' ')){e.preventDefault();item.click()}};
   item.append(icon,info);
   item.onclick=async()=>{
    if(chat.id===state.activeChatId){closePanels();return}
@@ -221,7 +227,7 @@ function renderState(s){
  state.signingId=s.pending?.id??null;
  $('signBox').hidden=!s.pending;
  if(s.pending)setText('signInfo','Loại: '+s.pending.kind+'\nTài khoản: '+s.pending.address+'\nNội dung rút gọn: '+s.pending.preview+'\nHãy kiểm tra chi tiết và mạng trong SubWallet trước khi ký.');
- if(document.activeElement?.id!=='prompt')$('send').disabled=!!s.locked||state.busySending||['starting','opening','waiting-for-miner','settling'].includes(job?.stage);
+ $('send').disabled=!!s.locked||state.busySending||['starting','opening','waiting-for-miner','settling'].includes(job?.stage);
 }
 async function refresh(){
  if(state.busyRefresh)return;
