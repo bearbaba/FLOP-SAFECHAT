@@ -151,3 +151,17 @@ test('cannot spend after miner disappears or directory becomes unavailable',asyn
  e.connect(ADDR);await assert.rejects(e.send({minerId:'miner-any',prompt:'Hello',flop:'0.9'}),/Indexer unavailable/);
  assert.equal(fs.existsSync(path.join(dir,'journal.json')),false);
 });
+
+
+test('multi-turn chat preserves prior paid responses in memory and clears on wallet disconnect',async()=>{
+ const seen=[];const sdk={runDirectSession:async args=>{seen.push(args.chat.messages);return{channelId:CID,reply:'Answer '+seen.length,settleTx:CID}}};
+ const {engine}=fixture(sdk);engine.connect(ADDR);
+ await engine.send({minerId:'public-1',prompt:'First question',flop:'0.35'});await sleep(30);
+ assert.equal((await engine.status()).history.length,2);
+ await engine.send({minerId:'public-1',prompt:'Second question',flop:'0.35'});await sleep(30);
+ assert.equal(seen.length,2);assert.equal(seen[1].at(-1).content,'Second question');
+ assert.deepEqual(seen[1].slice(1,3),[{role:'user',content:'First question'},{role:'assistant',content:'Answer 1'}]);
+ assert.equal((await engine.status()).history.length,4);
+ engine.clearHistory();assert.equal((await engine.status()).history.length,0);
+ engine.disconnect();assert.equal((await engine.status()).wallet,null);
+});
