@@ -17,11 +17,13 @@ FLOP SafeChat là ứng dụng độc lập của cộng đồng, không phải 
 
 Yêu cầu Node.js 22+ và Git for Windows.
 
-    git clone --branch develop https://github.com/bearbaba/FLOP-SAFECHAT.git
+    git clone --branch main https://github.com/bearbaba/FLOP-SAFECHAT.git
     cd FLOP-SAFECHAT
     npm.cmd ci --ignore-scripts
     npm.cmd test
     npm.cmd start
+
+Nếu dùng Git Bash (MINGW64), dùng `npm` thay cho `npm.cmd`; thư mục Windows có dạng `/c/Users/Admin/FLOP-SAFECHAT`. Nếu đã cài, dùng `git pull --ff-only origin main`, `npm ci --ignore-scripts` và `npm test`. Không xóa journal khi cập nhật; không dừng ứng dụng chỉ để cập nhật nếu phiên đang xử lý.
 
 Chỉ tiếp tục khi tất cả bài kiểm thử PASS. Sau đó mở http://127.0.0.1:8789/ bằng Chrome trên cùng máy và dùng ví **SubWallet Testnet riêng, không chứa tiền thật**. Giữ cửa sổ PowerShell đang chạy; Ctrl+C để dừng.
 
