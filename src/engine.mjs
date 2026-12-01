@@ -3,10 +3,11 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {POLICY,rawFlop,cleanPrompt} from './policy.mjs';
 import {findRecentSettlement} from './miner-evidence.mjs';
+import {inspectRecovery,submitTimeout} from './recovery.mjs';
 
 // Browser-extension-only, single-channel, fail-closed. No private keys in this process.
 export function createEngine({sdk,api,decodeAddress,encodeAddress,miners,discoverMiners,journalFile,now=()=>Date.now()}){
- let wallet=null,pending=null,sequence=0,job=null,journal=null,sending=false,history=[];
+ let wallet=null,pending=null,sequence=0,job=null,journal=null,sending=false,history=[],recovering=false,recoveryResult=null,avoidMiner=null;
  function event(code){
   if(!job)return;
   if(!Array.isArray(job.events))job.events=[];
@@ -23,7 +24,7 @@ export function createEngine({sdk,api,decodeAddress,encodeAddress,miners,discove
  }
  function resetThreads(){threads=[];threadId=null;history=[];job=null;makeThread()}
  function chatMeta(){return threads.map(x=>({id:x.id,title:x.title,updatedAt:x.updatedAt,count:x.history.filter(m=>m.role==='user').length}))}
- function requireIdle(){if(sending||active()||pending)throw Error('Finish the active session or signature before switching chats')}
+ function requireIdle(){if(sending||active()||pending||recovering)throw Error('Finish the active session or signature before switching chats')}
  function newChat(){requireIdle();const t=makeThread();return {id:t.id}}
  function switchChat(id){requireIdle();if(typeof id!=='string'||id.length>50)throw Error('Invalid chat ID');const t=threads.find(x=>x.id===id);if(!t)throw Error('Chat does not exist');threadId=t.id;history=t.history;job=t.job;return{id:t.id}}
  function deleteChat(id){requireIdle();if(typeof id!=='string'||id.length>50)throw Error('Invalid chat ID');const i=threads.findIndex(x=>x.id===id);if(i<0)throw Error('Chat does not exist');threads.splice(i,1);if(!threads.length)makeThread();else if(threadId===id){threadId=threads[0].id;history=threads[0].history;job=threads[0].job}return{ok:true}}
@@ -68,12 +69,59 @@ export function createEngine({sdk,api,decodeAddress,encodeAddress,miners,discove
   if(lastRecommendation&&now()-recommendedAt<60000)return lastRecommendation;
   recommendationFlight=(async()=>{
    const fresh=await refreshMiners(true);
-   const candidates=fresh.filter(m=>m.miner!==journal?.miner);
+   const candidates=fresh.filter(m=>m.miner!==journal?.miner&&m.miner!==avoidMiner);
    const result=await findRecentSettlement(api,candidates);
    lastRecommendation={...result,checkedAt:now()};recommendedAt=now();
    return lastRecommendation;
   })();
   try{return await recommendationFlight}finally{recommendationFlight=null}
+ }
+ async function checkRecovery(){
+  if(!journal)return {kind:'none'};
+  if(sending||active()||pending||recovering)return {kind:'busy'};
+  const result=await inspectRecovery(api,journal,wallet,normalize);
+  if(result.kind==='timeout'&&journal.recoverySubmitted)return {...result,kind:'unknown',reason:'Prior recovery submission uncertain; verify its outcome before retrying'};
+  return result;
+ }
+ function archiveResolved(result){
+  const old=journal;
+  const filename=journalFile+'.reviewed-'+now()+'-'+crypto.randomBytes(4).toString('hex');
+  fs.writeFileSync(filename,JSON.stringify({...old,recovery:result},null,2),{mode:0o600,flag:'wx'});
+  saveJournal(null);
+  avoidMiner=old.miner;lastRecommendation=null;recommendedAt=0;
+  if(job?.stage==='unresolved'){thread().job=null;job=null}
+  recoveryResult=result;
+ }
+ async function recoverChannel(){
+  requireIdle();
+  if(!journal||!wallet)throw Error('Connect the original wallet to recover this channel');
+  recovering=true;
+  recoveryResult=null;
+  let signatureReturned=false,marked=false;
+  try{
+   const check=await inspectRecovery(api,journal,wallet,normalize);
+   if(!check.owner)throw Error('Original channel wallet required');
+   if(check.kind==='closed'){
+    archiveResolved({kind:'closed',channelId:check.channelId,block:check.block});
+    return {ok:true,kind:'closed'};
+   }
+   if(check.kind!=='timeout'||journal.recoverySubmitted)throw Error('Recovery not eligible or a prior submission is unresolved');
+   const id=check.channelId,account=wallet;
+   const signer={signPayload:async p=>{
+    const sig=await ask('payload',p);
+    // Save the marker BEFORE handing a signature to the SDK for broadcasting.
+    saveJournal({...journal,recoverySubmitted:true,recoverySubmittedAt:now()});marked=true;signatureReturned=true;
+    return {id:sig.id,signature:sig.signature};
+   }};
+   const receipt=await submitTimeout(api,id,account,signer);
+   const after=await inspectRecovery(api,journal,wallet,normalize);
+   if(after.kind!=='closed'||!after.owner)throw Error('Refund event observed but finalized closure not yet verified');
+   archiveResolved({kind:'refunded',channelId:id,block:after.block,...receipt});
+   return {ok:true,kind:'refunded',...receipt};
+  }catch(err){
+   recoveryResult={kind:'error',reason:String(err?.message||err).slice(0,250),uncertain:signatureReturned||marked};
+   throw err;
+  }finally{recovering=false}
  }
  async function readVoucher(address){
   const cfg=(await api.query.retainedBootstrap.configuration()).toJSON();
@@ -107,7 +155,7 @@ export function createEngine({sdk,api,decodeAddress,encodeAddress,miners,discove
     }}
    block=(await api.rpc.chain.getHeader()).number.toString();
   }catch(e){error=String(e?.message||e).slice(0,150)}
-  return {network:'FLOP Testnet',genesis:POLICY.genesis,wallet,balance,voucher,block,error,miners:availableMiners,minerDirectory:{source:POLICY.indexer,official:false,verified:false,checkedAt:minerCheckedAt,error:minerError},history:history.slice(-12),chats:chatMeta(),activeChatId:threadId,job:job?{stage:job.stage,channelId:job.channelId,reply:job.reply,receipt:job.receipt,voucherDelta:job.voucherDelta??null,error:job.error,startedAt:job.startedAt,stageUpdatedAt:job.stageUpdatedAt??job.startedAt,events:job.events||[],miner:job.miner??null,model:job.model??null,escrowFlop:job.escrowFlop??null}:null,locked:!!journal,journal,pending:pending?{id:pending.id,kind:pending.kind,address:pending.payload.address,preview:pending.kind==='payload'?String(pending.payload.method||'').slice(0,48):String(pending.payload.data||'').slice(0,48)}:null};
+  return {network:'FLOP Testnet',genesis:POLICY.genesis,wallet,balance,voucher,block,error,miners:availableMiners,minerDirectory:{source:POLICY.indexer,official:false,verified:false,checkedAt:minerCheckedAt,error:minerError},history:history.slice(-12),chats:chatMeta(),activeChatId:threadId,job:job?{stage:job.stage,channelId:job.channelId,reply:job.reply,receipt:job.receipt,voucherDelta:job.voucherDelta??null,error:job.error,startedAt:job.startedAt,stageUpdatedAt:job.stageUpdatedAt??job.startedAt,events:job.events||[],miner:job.miner??null,model:job.model??null,escrowFlop:job.escrowFlop??null}:null,locked:!!journal,journal,recovering,recoveryResult,pending:pending?{id:pending.id,kind:pending.kind,address:pending.payload.address,preview:pending.kind==='payload'?String(pending.payload.method||'').slice(0,48):String(pending.payload.data||'').slice(0,48)}:null};
  }
  function ask(kind,payload){
   if(!wallet||pending)throw Error('No wallet or another signature is pending');
@@ -132,7 +180,7 @@ export function createEngine({sdk,api,decodeAddress,encodeAddress,miners,discove
  }
  async function send({minerId,prompt,flop}){
   if(!wallet)throw Error('Select your SubWallet account first');
-  if(journal)throw Error('Previous session is unresolved. Check chain before spending again');
+  if(journal||recovering)throw Error('Previous session is unresolved. Check chain before spending again');
   if(sending||active())throw Error('Session already running');
   // Reserve immediately before the first await; reject overlapping requests.
   sending=true;
@@ -175,5 +223,5 @@ export function createEngine({sdk,api,decodeAddress,encodeAddress,miners,discove
   })();
   return{ok:true,startedAt:job.startedAt};
  }
- return{connect,disconnect,clearHistory,newChat,switchChat,deleteChat,refreshDirectory,recommendMiner,status,send,signRequest,signed};
+ return{connect,disconnect,clearHistory,newChat,switchChat,deleteChat,refreshDirectory,recommendMiner,checkRecovery,recoverChannel,status,send,signRequest,signed};
 }
