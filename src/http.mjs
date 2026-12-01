@@ -23,6 +23,9 @@ export function createLocalServer(engine,token){
    if(url.pathname==='/app.js'&&req.method==='GET'){
     res.writeHead(200,{'Content-Type':'application/javascript; charset=utf-8'});return res.end(fs.readFileSync(path.join(PUBLIC,'app.js')));
    }
+   if(url.pathname==='/wallet-adapter.mjs'&&req.method==='GET'){
+    res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8'});return res.end(fs.readFileSync(path.join(PUBLIC,'wallet-adapter.mjs')));
+   }
    if(!url.pathname.startsWith('/api/'))return failure(res,404,'Not found');
    if(req.headers['x-safechat-token']!==token)return failure(res,403,'Reload the localhost page');
    if(req.method==='POST'){
