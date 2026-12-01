@@ -170,7 +170,7 @@ async function send(){
   const result=await api('/api/send',{minerId,prompt,flop});
   if(result.ok){$('prompt').value='';note('Đã mở phiên. Kiểm tra yêu cầu ký trong ứng dụng và trên SubWallet. Không gửi lại khi chưa settlement.');await refresh()}
  }catch(e){note(e.message,true)}
- finally{state.busySending=false;$('send').disabled=false}
+ finally{state.busySending=false;await refresh()}
 }
 $('send').onclick=send;
 $('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}});
