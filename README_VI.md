@@ -41,6 +41,14 @@ Giao diện dạng 3 khu vực theo phong cách chat hiện đại: **sidebar t�
 - **Dữ liệu hội thoại chỉ giữ trong RAM của tiến trình local:** không lưu lời nhắn vào cơ sở dữ liệu hay server bên ngoài, và sẽ mất khi dừng ứng dụng hoặc ngắt kết nối ví. Việc xóa chat không xóa receipt/payment đã ghi trên blockchain.
 - **Không có số dư hoặc receipt giả:** bảng ví chỉ hiển thị dữ liệu truy vấn trực tiếp từ FLOP Testnet.
 
+## Kết nối SubWallet và ngôn ngữ
+
+- Trên ứng dụng local, nhấp **Connect Wallet** ở góc trên. Đây là nút kết nối SubWallet thật, không chỉ mở bảng ví.
+- Mở khóa extension và chấp thuận quyền truy cập cho địa chỉ `http://127.0.0.1:8789/`. Nếu chỉ chia sẻ **một tài khoản Substrate/SS58**, ứng dụng sẽ tự kết nối. Nếu có nhiều tài khoản, chọn tài khoản Testnet rồi nhấn **Connect selected**.
+- Nếu không thấy popup: mở SubWallet → **Settings → Manage website access**, kiểm tra quyền của địa chỉ local; tải lại trang. Bạn cũng có thể thử `http://localhost:8789/`. Không dùng tài khoản EVM-only cho mạng FLOP Testnet.
+- Các thông báo hướng dẫn tương tác, lỗi chat và yêu cầu ký dùng **tiếng Việt**; bốn câu hỏi **gợi ý để chat dùng tiếng Anh**. Bảng **Wallet / Agent Voucher và trạng thái của bảng ví dùng tiếng Anh**.
+- Không nhập seed phrase hoặc private key. Việc **Disconnect** trong SafeChat ngắt kết nối và xóa hội thoại local; để thu hồi quyền website trong extension, vào **Manage website access** của SubWallet.
+
 ## Khi có lỗi / giao dịch bị treo
 
     npm.cmd run recovery
