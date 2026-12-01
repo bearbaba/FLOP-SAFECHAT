@@ -11,7 +11,7 @@ FLOP SafeChat là ứng dụng độc lập của cộng đồng, không phải 
 - Giới hạn escrow cứng: tối đa 0,95 Test FLOP/phiên và chỉ một phiên đang chạy
 - Server local 127.0.0.1:8789; kiểm tra nguồn truy cập, token, mạng/genesis FLOP Testnet
 - Lưu nhật ký phiên chưa giải quyết và khóa chi tiêu tiếp sau sự cố; không tự gửi lại
-- Không lấy danh sách miner tự động từ địa chỉ tùy ý; cấu hình miner mặc định trống
+- Tải miner đang quảng bá từ nguồn cộng đồng cố định `https://flop.tensormesh.app/api/miners` (không chính thức); lọc địa chỉ SS58, tên miền HTTPS, model và giá tối thiểu. FLOP SDK vẫn phải xác minh danh tính và biên lai on-chain.
 
 ## Cài trên Windows (PowerShell)
 
@@ -25,7 +25,11 @@ Yêu cầu Node.js 22+ và Git for Windows.
 
 Chỉ tiếp tục khi tất cả bài kiểm thử PASS. Sau đó mở http://127.0.0.1:8789/ bằng Chrome trên cùng máy và dùng ví **SubWallet Testnet riêng, không chứa tiền thật**. Giữ cửa sổ PowerShell đang chạy; Ctrl+C để dừng.
 
-**Hiện chưa có miner được kích hoạt:** config/miners.json chứa [] để tránh ký trả phí trước khi rà soát miner. Việc clone và khởi động ứng dụng **chưa đồng nghĩa có thể inference trả phí**. Chỉ người quản lý dự án sau khi kiểm chứng miner on-chain mới nên thêm cấu hình.
+**Đã nối chức năng chat trả phí và ghi nhận Voucher:** mở Chrome, chọn SubWallet Testnet riêng, xem miner và giá tối thiểu (thường 0,9 Test FLOP ở một số miner), nhập prompt, xác nhận escrow tối đa 0,95 Test FLOP, duyệt từng chữ ký SubWallet. Ứng dụng gọi SDK Direct Session, hiển thị câu trả lời, channel/settlement receipt rồi đọc số dư Voucher on-chain trước/sau phiên.
+
+**Mỗi tin nhắn là một phiên trả phí riêng.** Lịch sử hội thoại ngắn chỉ giữ trong RAM và dùng làm ngữ cảnh lần gửi tiếp theo; nhấn Xóa lịch sử để xóa. Nếu danh bạ miner không phản hồi hoặc không có miner dưới giới hạn chi tiêu, ứng dụng từ chối mở phiên — không đoán giá hay miner.
+
+**Giới hạn cần hiểu:** Luồng Direct Session đã được nối và qua bài kiểm thử giả lập. Chúng tôi **chưa chạy giao dịch settlement thật bằng ví người dùng trên chính SafeChat** để xác minh một Voucher tăng thực tế. Vì vậy chỉ thử ở mức Testnet sau khi tự đọc kỹ giao dịch; không quảng cáo là đã kiểm toán hoặc có tỷ lệ thành công 100%.
 
 ## Khi có lỗi / giao dịch bị treo
 
