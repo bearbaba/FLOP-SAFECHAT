@@ -261,7 +261,7 @@ function renderState(s){
  link.hidden=!validChannel(id);
  if(!link.hidden)link.href='https://testnet.flopscan.io/channels/'+id;
  $('blocker').hidden=!s.locked;
- if(s.locked)setText('blocker','Có phiên đang/chưa xác minh settlement. SafeChat khóa gửi thêm để tránh trả phí trùng; kiểm tra channel và chạy npm run recovery nếu cần.');
+ if(s.locked)setText('blocker','An unresolved session is blocking new payments. Check the on-chain channel and run npm run recovery only after verification.');
  state.signingId=s.pending?.id??null;
  $('signBox').hidden=!s.pending;
  if(s.pending)setText('signInfo','Loại: '+s.pending.kind+'\nTài khoản: '+s.pending.address+'\nNội dung rút gọn: '+s.pending.preview+'\nHãy kiểm tra chi tiết và mạng trong SubWallet trước khi ký.');
