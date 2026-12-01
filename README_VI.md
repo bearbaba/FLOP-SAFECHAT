@@ -52,6 +52,12 @@ Giao diện dạng 3 khu vực theo phong cách chat hiện đại: **sidebar t�
 - Các thông báo hướng dẫn tương tác, lỗi chat và yêu cầu ký dùng **tiếng Việt**; bốn câu hỏi **gợi ý để chat dùng tiếng Anh**. Bảng **Wallet / Agent Voucher và trạng thái của bảng ví dùng tiếng Anh**.
 - Không nhập seed phrase hoặc private key. Việc **Disconnect** trong SafeChat ngắt kết nối và xóa hội thoại local; để thu hồi quyền website trong extension, vào **Manage website access** của SubWallet.
 
+## Miner đề xuất dựa trên settlement
+
+Mặc định SafeChat tìm tối đa 24 block finalized gần nhất trên RPC chính thức, đối chiếu extrinsic settle/certificateSettle đã ký, ExtrinsicSuccess và sự kiện Settled có đúng channel ID với địa chỉ miner trong danh bạ. Tối đa một kết quả đề xuất; nếu không có bằng chứng, danh sách mặc định để trống. Miner của journal chưa xử lý không được đề xuất. Nút ✓ quét lại; kết quả được cache 60 giây để giảm tải RPC. Chế độ Nâng cao cho phép người dùng tự xem các ứng viên chưa xác minh; không tự động chọn hay trả phí.
+
+Bằng chứng chỉ xác nhận miner account từng có settlement, không chứng minh endpoint/model hiện tại đã phục vụ phiên đó hoặc đảm bảo inference tiếp theo. Quét ngắn có thể bỏ sót miner hoạt động tốt; nếu RPC lỗi hoặc không có dữ liệu, không suy diễn miner hoạt động. SDK vẫn cần xác minh miner và receipt; không bỏ khóa journal cũ.
+
 ## Danh sách miner thay đổi khi nhấn gửi
 
 Nếu thấy thông báo **Miner no longer appears in the current directory** từ phiên bản cũ: danh bạ miner cộng đồng có thể đổi thứ tự khi tải lại và miner đã chọn có thể bị đẩy khỏi nhóm 15 ứng viên mặc định. Bản mới kiểm tra lại **đúng địa chỉ miner, model và HTTPS endpoint đã chọn** trong toàn bộ danh bạ khi gửi. Nếu miner vẫn còn thì tiếp tục; nếu đã biến mất hoặc giá vượt giới hạn, SafeChat dừng **trước khi mở channel và ký** — không chuyển tiền sang miner khác.
