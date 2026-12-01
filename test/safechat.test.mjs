@@ -80,6 +80,8 @@ test('localhost HTTP enforces host+origin+random token+JSON; denies seed routes'
  assert.equal((await req('/api/connect',{method:'POST',headers:{origin:'https://evil.example','x-safechat-token':token,'content-type':'application/json'},body:JSON.stringify({address:ADDR})})).status,403);
  const ok=await req('/api/connect',{method:'POST',headers:{origin:base,'x-safechat-token':token,'content-type':'application/json'},body:JSON.stringify({address:ADDR})});assert.equal(ok.status,200);
  const html=await (await req('/')).text();assert.ok(html.includes(token));assert.ok(!html.includes('https://cdn.'));
+ const walletModule=await req('/wallet-adapter.mjs');assert.equal(walletModule.status,200);
+ assert.match(await walletModule.text(),/connectToInjectedSubWallet/);
 });
 test('frontend has no recovery phrase/keystore, external scripts or auto sign',()=>{
  const js=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
@@ -225,6 +227,7 @@ test('SubWallet connector loads only public Substrate accounts and requires expl
  assert.equal(calls[0],'FLOP SafeChat');assert.equal(output.accounts.length,1);
  assert.equal(output.accounts[0].address,ADDR);assert.equal(output.extension,extension);
  assert.equal(isSubstrateAccount({address:'0x123',type:'ethereum'}),false);
+ assert.equal(isSubstrateAccount({address:'0x'+'a'.repeat(40)}),false);
 });
 test('SubWallet connector reports unavailable/denied access without any fallback private key form',async()=>{
  await assert.rejects(connectToInjectedSubWallet({injectedWeb3:{}},{retries:0}),/not detected/);
