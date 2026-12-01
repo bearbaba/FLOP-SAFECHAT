@@ -231,7 +231,7 @@ test('SubWallet connector loads only public Substrate accounts and requires expl
 });
 test('SubWallet connector reports unavailable/denied access without any fallback private key form',async()=>{
  await assert.rejects(connectToInjectedSubWallet({injectedWeb3:{}},{retries:0}),/not detected/);
- await assert.rejects(connectToInjectedSubWallet({injectedWeb3:{'subwallet-js':{enable:async()=>{throw Error('Denied')}}}},{retries:0}),/permission was denied/);
+ await assert.rejects(connectToInjectedSubWallet({injectedWeb3:{'subwallet-js':{enable:async()=>{throw Error('Denied')}}}},{retries:0}),/access was declined or unavailable/);
  const src=fs.readFileSync(new URL('../public/wallet-adapter.mjs',import.meta.url),'utf8');
  assert.doesNotMatch(src,/import-phrase|mnemonicToMiniSecret|keyring\.addFrom|readFileSync/);
 });
