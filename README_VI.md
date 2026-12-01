@@ -96,6 +96,10 @@ Chỉ chấp nhận giá trị 10.000–120.000 ms. Nếu DNS/TCP không thành 
 
 ## Khi có lỗi / giao dịch bị treo
 
+Trên thẻ phiên cũ, bấm **Xử lý phiên cũ**. SafeChat kiểm tra đúng channel và ví gốc tại finalized head. Nếu channel Open quá hạn, chưa settlement, không có transcript/turn/dispute hoặc compute đã tiêu thụ, ứng dụng cho phép xác nhận và ký đúng `computeChannel.timeout` bằng SubWallet. Phí mạng ước tính phải không vượt 0,03 Test FLOP (phí thực tế có thể thay đổi). Chỉ mở khóa sau sự kiện hoàn tiền thành công và xác minh channel Closed; nếu channel đã Closed từ trước, cần xác nhận riêng, không tự khẳng định đã hoàn tiền. Nếu kết quả gửi recovery chưa rõ, ứng dụng không tự gửi lại. Các trạng thái khác cần kiểm tra thủ công. Tính năng này chưa được xác minh end-to-end với ví thật.
+
+Lệnh chẩn đoán chỉ đọc vẫn có sẵn:
+
     npm.cmd run recovery
 
 Không gửi lại prompt trong khi có channel chưa xác minh. Tự đối chiếu giao dịch và settlement trên FLOP Testnet Explorer. Sau khi xác nhận đúng tình trạng chain mới có thể xóa khóa phiên bằng lệnh recovery có xác nhận; hành động này **không hoàn FLOP và không kết thúc channel trên chain**.
