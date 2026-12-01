@@ -475,3 +475,17 @@ test('prior-session tracker renders above welcome and messages, with a link to t
  assert.match(js,/renderConversation\(s\.history\|\|\[\],s\.job,s\.activeChatId,!!s\.locked\)/);
  assert.doesNotMatch(js,/if\(nearBottom\|\|history\.length===0\)/);
 });
+
+
+test('community onboarding shows real Testnet risks and Send fails closed when status is unavailable',()=>{
+ const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const js=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ assert.match(html,/id="communityGuide"/);
+ assert.match(html,/id="sendReadiness"/);
+ assert.match(html,/id="send" disabled/);
+ assert.match(html,/Chưa kiểm toán độc lập/);
+ assert.match(js,/if\(state\.busySending\|\|\$\('send'\)\.disabled\)return/);
+ assert.match(js,/const ready=!s\.locked&&!running&&!s\.error&&!!s\.block&&!!s\.wallet/);
+ assert.match(js,/\$\('send'\)\.disabled=!ready/);
+ assert.match(js,/catch\(e\)\{\$\('send'\)\.disabled=true/);
+});
