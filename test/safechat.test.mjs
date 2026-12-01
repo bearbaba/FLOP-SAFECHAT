@@ -500,3 +500,13 @@ test('chat mutations serialize UI actions and refresh stale chat IDs after polli
  assert.match(js,/await chatAction\('\/api\/chats\/new'/);
  assert.match(js,/if\(!state\.busyRefresh&&!state\.busyChat\)refresh\(\)/);
 });
+
+
+test('recommended miner requires explicit finalized settlement evidence; advanced choices are separate',()=>{
+ const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const js=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ assert.match(html,/id="scanMiner"/);assert.match(html,/id="advancedMiners"/);
+ assert.match(js,/const shown=advanced\?miners:miners\.filter/);
+ assert.match(js,/api\('\/api\/miners\/recommend'/);
+ assert.match(js,/Không tự chọn ngẫu nhiên/);
+});
