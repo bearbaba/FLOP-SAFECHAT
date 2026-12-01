@@ -439,3 +439,38 @@ test('Voucher activity from a later wallet transfer never inflates an already se
  assert.equal(after.voucher,'1.900000');
  assert.equal(after.job.voucherDelta,'0.900000','prior chat must not claim new voucher balance change');
 });
+
+
+test('unresolved session from a previous process starts locked, not as a new ready-to-pay chat',async()=>{
+ const directory=fs.mkdtempSync(path.join(os.tmpdir(),'safechat-prior-journal-'));
+ const filename=path.join(directory,'session-journal.json');
+ const when=Date.now()-60000;
+ const pending={wallet:ADDR,miner:miner.miner,amountFlop:'0.95',channelId:CID,stage:'unresolved',startedAt:when};
+ fs.writeFileSync(filename,JSON.stringify(pending));
+ const engine=createEngine({sdk:{runDirectSession:async()=>{throw Error('must never pay')}},api:chain,decodeAddress:x=>x,encodeAddress:x=>x,miners:validateMiners([miner]),journalFile:filename});
+ engine.connect(ADDR);
+ const state=await engine.status();
+ assert.equal(state.wallet,ADDR);
+ assert.equal(state.locked,true);
+ assert.equal(state.job,null,'an old unresolved channel is not a recovered active session');
+ assert.equal(state.journal.channelId,CID);
+ assert.equal(state.journal.amountFlop,'0.95');
+ assert.equal(state.journal.startedAt,when);
+ await assert.rejects(engine.send({minerId:miner.id,prompt:'Do not pay again',flop:'0.95'}),/Previous session is unresolved/);
+});
+
+test('prior-session tracker renders above welcome and messages, with a link to the recorded channel',()=>{
+ const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const js=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ assert.ok(html.indexOf('id="sessionTracker"')<html.indexOf('id="welcome"'),'tracker must appear before the welcome');
+ assert.ok(html.indexOf('id="sessionTracker"')<html.indexOf('id="conversation"'),'tracker must appear before conversation');
+ assert.match(html,/id="chatInterior"/);
+ assert.match(js,/history\.length>0\|\|!!job\|\|locked/);
+ assert.match(js,/prior=s\.journal\|\|null/);
+ assert.match(js,/j\?\.startedAt\?\?prior\?\.startedAt/);
+ assert.match(js,/j\?\.escrowFlop\?\?prior\?\.amountFlop/);
+ assert.match(js,/Trạng thái thực tế|trạng thái thực tế/);
+ assert.match(js,/Không có channel ID đã lưu/);
+ assert.match(js,/renderConversation\(s\.history\|\|\[\],s\.job,s\.activeChatId,!!s\.locked\)/);
+ assert.doesNotMatch(js,/if\(nearBottom\|\|history\.length===0\)/);
+});
