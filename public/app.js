@@ -127,10 +127,12 @@ async function connectSelectedAccount(){
 async function requestWalletAccess({autoConnectSingle=true}={}){
  if(state.busyWallet)return;
  state.busyWallet=true;
- $('loadWallet').disabled=true;$('connect').disabled=true;
- setText('walletStatus','Waiting for SubWallet permission… Approve access to this localhost app in the extension popup.');
+ $('loadWallet').disabled=true;$('connect').disabled=true;$('retryWallet').disabled=true;
+ $('retryWallet').hidden=true;$('walletHelp').hidden=false;
+ setText('walletStatus','Waiting for SubWallet permission… Open your SubWallet extension and approve access. If it does not respond within 15 seconds, Retry connection will appear.');
  try{
   const accounts=await enableSubWallet();
+  $('walletHelp').hidden=true;$('retryWallet').hidden=true;
   if(accounts.length===1&&autoConnectSingle){
    await connectSelectedAccount();
   }else{
@@ -141,13 +143,15 @@ async function requestWalletAccess({autoConnectSingle=true}={}){
  }catch(e){
   const message=String(e?.message||e);
   setText('walletStatus',message);
-  note('SubWallet: '+message,true);
+  $('retryWallet').hidden=false;$('walletHelp').hidden=false;
+  note('SubWallet chưa phản hồi hoặc chưa cấp quyền. Mở tiện ích SubWallet, xử lý yêu cầu cấp quyền, rồi bấm Retry connection.',true);
  }finally{
   state.busyWallet=false;
-  $('loadWallet').disabled=false;$('connect').disabled=false;
+  $('loadWallet').disabled=false;$('connect').disabled=false;$('retryWallet').disabled=false;
  }
 }
 $('loadWallet').onclick=()=>requestWalletAccess();
+$('retryWallet').onclick=()=>requestWalletAccess();
 $('connect').onclick=async()=>{
  if(state.busyWallet)return;
  try{
@@ -155,7 +159,7 @@ $('connect').onclick=async()=>{
   await connectSelectedAccount();
  }catch(e){setText('walletStatus',e.message);note('SubWallet: '+e.message,true)}
 };
-$('disconnect').onclick=async()=>{try{await api('/api/disconnect',{});state.wallet=null;state.ext=null;state.lastChats='';state.lastHistory='';$('accounts').replaceChildren(make('option','','No account connected'));setText('walletStatus','Disconnected. Reconnect via SubWallet when you are ready.');await refresh();note('Đã ngắt kết nối. Lịch sử hội thoại trong RAM đã được xóa.')}catch(e){setText('walletStatus',e.message);note('SubWallet: '+e.message,true)}};
+$('disconnect').onclick=async()=>{try{await api('/api/disconnect',{});state.wallet=null;state.ext=null;state.lastChats='';state.lastHistory='';$('accounts').replaceChildren(make('option','','No account connected'));setText('walletStatus','Disconnected. Reconnect via SubWallet when you are ready.');$('retryWallet').hidden=true;$('walletHelp').hidden=true;await refresh();note('Đã ngắt kết nối. Lịch sử hội thoại trong RAM đã được xóa.')}catch(e){setText('walletStatus',e.message);note('SubWallet: '+e.message,true)}};
 function renderConversation(history,job,activeId){
  const key=JSON.stringify({activeId,history,stage:job?.stage,channelId:job?.channelId});
  if(key===state.lastHistory)return;state.lastHistory=key;
