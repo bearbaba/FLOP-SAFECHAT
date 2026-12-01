@@ -36,6 +36,12 @@ The local app now has a dark recent-chats sidebar, a wide message workspace, an 
 
 **Privacy boundary:** chat history is volatile, retained only in the local Node process RAM. It is lost on app restart or wallet disconnect; deleting a chat does not delete already settled on-chain payment receipts. Wallet balances and Voucher metrics in the UI are read from the Testnet; the UI does not seed fake numbers or receipts.
 
+## Wallet connection and localization
+
+Click **Connect Wallet** in the top bar to request SubWallet access directly. Unlock SubWallet and approve this local site's permission prompt. With one shared SS58/Substrate account, the app connects automatically; if multiple accounts are shared, choose the Testnet account and click **Connect selected**. If no extension prompt appears, check SubWallet → Settings → Manage website access for this origin, reload, or try http://localhost:8789/. EVM-only addresses are rejected. This app never asks for a seed phrase.
+
+User interaction guidance remains Vietnamese; all suggested chat prompts are in English. The Wallet and Voucher panel uses English labels and status text.
+
 ## If an inference or settlement becomes unresolved
 
 Run:
