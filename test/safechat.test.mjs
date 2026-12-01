@@ -160,8 +160,52 @@ test('multi-turn chat preserves prior paid responses in memory and clears on wal
  assert.equal((await engine.status()).history.length,2);
  await engine.send({minerId:'public-1',prompt:'Second question',flop:'0.35'});await sleep(30);
  assert.equal(seen.length,2);assert.equal(seen[1].at(-1).content,'Second question');
- assert.deepEqual(seen[1].slice(1,3),[{role:'user',content:'First question'},{role:'assistant',content:'Answer 1'}]);
+ assert.deepEqual(seen[1].slice(1,3).map(({role,content})=>({role,content})),[{role:'user',content:'First question'},{role:'assistant',content:'Answer 1'}]);
  assert.equal((await engine.status()).history.length,4);
  engine.clearHistory();assert.equal((await engine.status()).history.length,0);
  engine.disconnect();assert.equal((await engine.status()).wallet,null);
+});
+
+
+test('sidebar threads are real isolated RAM chats with per-thread context and delete',async()=>{
+ const seen=[];const sdk={runDirectSession:async args=>{seen.push(args.chat.messages);return{channelId:CID,reply:'Response '+seen.length,settleTx:CID}}};
+ const {engine}=fixture(sdk);engine.connect(ADDR);
+ const first=(await engine.status()).activeChatId;
+ assert.equal((await engine.status()).chats.length,1);
+ await engine.send({minerId:'public-1',prompt:'First context',flop:'0.35'});await sleep(30);
+ const firstChat=(await engine.status()).chats[0];
+ assert.equal(firstChat.title,'First context');assert.equal(firstChat.count,1);
+ const second=engine.newChat().id;
+ assert.notEqual(first,second);assert.equal((await engine.status()).history.length,0);
+ assert.equal((await engine.status()).chats.length,2);
+ await engine.send({minerId:'public-1',prompt:'Second context',flop:'0.35'});await sleep(30);
+ assert.equal((await engine.status()).history[0].content,'Second context');
+ assert.equal(seen[1].length,2); // system + user: previous thread's prompts are not leaked
+ engine.switchChat(first);assert.equal((await engine.status()).history[0].content,'First context');
+ engine.switchChat(second);assert.equal((await engine.status()).history[0].content,'Second context');
+ engine.deleteChat(second);assert.equal((await engine.status()).activeChatId,first);
+ engine.clearHistory();assert.equal((await engine.status()).history.length,0);
+ engine.disconnect();assert.equal((await engine.status()).chats.length,1);
+ assert.equal((await engine.status()).history.length,0);
+});
+test('sidebar switching fails closed while a signing request is pending',async()=>{
+ const sdk={runDirectSession:async args=>{await args.signer.signer.signPayload({address:ADDR,genesisHash:POLICY.genesis,method:'0x1234'});return{channelId:CID,reply:'OK',settleTx:CID}}};
+ const {engine}=fixture(sdk);engine.connect(ADDR);
+ await engine.send({minerId:'public-1',prompt:'Test pending signing',flop:'0.35'});await sleep(20);
+ assert.equal((await engine.status()).pending?.kind,'payload');
+ assert.throws(()=>engine.newChat(),/Finish the active session/);
+ assert.throws(()=>engine.deleteChat((engine.status()).activeChatId),/Finish the active session/);
+ const pending=(await engine.status()).pending;
+ engine.signed({id:pending.id,error:'declined'});await sleep(20);
+ assert.equal((await engine.status()).locked,true);
+});
+test('new UI exposes real sidebar/chat/wallet controls without fabricated voucher examples',()=>{
+ const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const js=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ for(const id of ['sidebar','chatList','newChat','conversation','prompt','miner','amount','send','accountPanel','walletToggle','loadWallet','connect','disconnect','voucherBalance','balance','signBox','sign','decline','session','voucherStatus','receipt'])assert.match(html,new RegExp('id="'+id+'"'));
+ assert.match(html,/max-width:750px/);
+ assert.match(js,/\/api\/chats\/new/);
+ assert.match(js,/\/api\/chats\/select/);
+ assert.match(js,/\/api\/chats\/delete/);
+ assert.doesNotMatch(html,/2\.95 voucher|7\.03 FLOP|miners online 42/i);
 });
