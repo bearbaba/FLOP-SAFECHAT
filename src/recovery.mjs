@@ -42,7 +42,7 @@ export async function submitTimeout(api,id,wallet,signer){
    const events=result.events.map(r=>r.event);
    if(result.dispatchError||events.some(e=>String(e.section)==='system'&&String(e.method)==='ExtrinsicFailed'))return finish(Error('Recovery transaction failed on chain'));
    const refunded=events.some(e=>String(e.section)==='computeChannel'&&String(e.method)==='TimedOutRefunded'&&Array.from(e.data).some(v=>String(v).toLowerCase()===id.toLowerCase()));
-   if(!refunded)return finish(Error('Finalized without matching refund event; check channel'));
+   if(!refunded||!events.some(e=>String(e.section)==='system'&&String(e.method)==='ExtrinsicSuccess'))return finish(Error('Finalized without matching refund event; check channel'));
    finish(null,{txHash:tx.hash.toHex(),blockHash:result.status.asFinalized.toHex()});
   })).then(fn=>{unsub=fn;if(finished)try{unsub?.()}catch{}},e=>finish(e));
  });
