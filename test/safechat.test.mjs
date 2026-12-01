@@ -465,6 +465,7 @@ test('prior-session tracker renders above welcome and messages, with a link to t
  assert.ok(html.indexOf('id="sessionTracker"')<html.indexOf('id="welcome"'),'tracker must appear before the welcome');
  assert.ok(html.indexOf('id="sessionTracker"')<html.indexOf('id="conversation"'),'tracker must appear before conversation');
  assert.match(html,/id="chatInterior"/);
+ assert.match(html,/grid-template-columns:repeat\(6,minmax\(0,1fr\)\)/,'six payment stages must fit on the desktop tracker row');
  assert.match(js,/history\.length>0\|\|!!job\|\|locked/);
  assert.match(js,/prior=s\.journal\|\|null/);
  assert.match(js,/j\?\.startedAt\?\?prior\?\.startedAt/);
