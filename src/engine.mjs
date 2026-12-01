@@ -79,9 +79,16 @@ export function createEngine({sdk,api,decodeAddress,encodeAddress,miners,discove
   try{
    if(wallet){const x=await api.query.system.account(wallet);balance=toFlop(x.data.free.toBigInt());
     const raw=await readVoucher(wallet);voucher=raw===null?null:toFlop(raw);
-    if(job?.stage==='settled'&&job.voucherBefore!==null&&job.voucherBefore!==undefined&&raw!==null){
+    if(job?.stage==='settled'&&!job.voucherFinalized&&job.voucherBefore!==null&&job.voucherBefore!==undefined&&raw!==null){
       const before=BigInt(job.voucherBefore),delta=raw-before;
-      job.voucherDelta=delta>=0n?toFlop(delta):null;
+      if(delta>0n){
+       job.voucherDelta=toFlop(delta);
+       job.voucherObservedAt=now();
+       job.voucherFinalized=true; // Freeze the first observed increase; don't attribute later unrelated wallet activity.
+       event('voucher-observed');
+      }else if(delta===0n){
+       job.voucherDelta='0.000000'; // Not yet confirmed; may still arrive on subsequent chain blocks.
+      }
     }}
    block=(await api.rpc.chain.getHeader()).number.toString();
   }catch(e){error=String(e?.message||e).slice(0,150)}
@@ -124,6 +131,8 @@ export function createEngine({sdk,api,decodeAddress,encodeAddress,miners,discove
    account=wallet;const balance=(await api.query.system.account(account)).data.free.toBigInt();
    if(balance<escrow+30000000000000000n)throw Error('Insufficient Test FLOP with fee buffer');
    const voucherBefore=await readVoucher(account).catch(()=>null);
+   // Later paid sessions must never inflate the voucher amount displayed for an older chat.
+   for(const t of threads){if(t.job?.stage==='settled')t.job.voucherFinalized=true}
    job={stage:'starting',startedAt:now(),stageUpdatedAt:now(),channelId:null,reply:null,receipt:null,error:null,voucherBefore:voucherBefore===null?null:voucherBefore.toString(),voucherDelta:null,miner:m.miner,model:m.model,escrowFlop:flop,events:[]};
    event('session-started');
    const t=thread();t.job=job;t.updatedAt=now();
