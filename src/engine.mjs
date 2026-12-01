@@ -23,22 +23,36 @@ export function createEngine({sdk,api,decodeAddress,encodeAddress,miners,discove
  let availableMiners=miners,minerError=null,minerCheckedAt=0,minerRefresh=null;
  try{journal=JSON.parse(fs.readFileSync(journalFile,'utf8'))}catch{}
  const saveJournal=v=>{journal=v;fs.mkdirSync(path.dirname(journalFile),{recursive:true,mode:0o700});const tmp=journalFile+'.new';fs.writeFileSync(tmp,JSON.stringify(v,null,2),{mode:0o600});fs.renameSync(tmp,journalFile)};
- async function refreshMiners(force=false){
+ async function refreshMiners(force=false,preferredId=null){
   if(!discoverMiners)return availableMiners;
-  if(!force&&minerCheckedAt&&now()-minerCheckedAt<45000)return availableMiners;
-  if(minerRefresh)return minerRefresh;
+  if(!force&&minerCheckedAt&&now()-minerCheckedAt<45000&&(!preferredId||availableMiners.some(m=>m.id===preferredId)))return availableMiners;
+  if(minerRefresh){
+   await minerRefresh;
+   // An overlapping /api/state refresh may not have included the selected
+   // offer. Re-select from the fresh raw directory without another request.
+   if(preferredId&&!availableMiners.some(m=>m.id===preferredId)){
+    const preferred=await discoverMiners(false,preferredId);
+    if(preferred.some(m=>m.id===preferredId))availableMiners=preferred;
+   }
+   return availableMiners;
+  }
   minerRefresh=(async()=>{
    try{
-    const found=await discoverMiners(force);
+    const found=await discoverMiners(force,preferredId);
     if(!Array.isArray(found)||!found.length)throw Error('No usable miner currently advertised');
     availableMiners=found;minerError=null;minerCheckedAt=now();return availableMiners;
    }catch(e){
     minerError=String(e?.message||e).slice(0,200);
-    // Sending must fail closed; status may still show stale candidates marked unavailable.
+    // Never spend from stale information if the directory cannot be verified.
     throw Error(minerError);
    }finally{minerRefresh=null}
   })();
   return minerRefresh;
+ }
+ async function refreshDirectory(){
+  if(sending||active())throw Error('Cannot refresh miner offers during an active payment');
+  await refreshMiners(true);
+  return {miners:availableMiners,checkedAt:minerCheckedAt};
  }
  async function readVoucher(address){
   const cfg=(await api.query.retainedBootstrap.configuration()).toJSON();
@@ -55,7 +69,7 @@ export function createEngine({sdk,api,decodeAddress,encodeAddress,miners,discove
  function clearHistory(){requireIdle();const t=thread();t.history=[];t.job=null;t.title='Cuộc trò chuyện mới';t.updatedAt=now();history=t.history;job=null;return {ok:true}}
  async function status(){
   let balance=null,voucher=null,block=null,error=null;
-  try{await refreshMiners()}catch{/* Miner discovery failure is reported separately, never silently treated as verified. */}
+  if(!sending&&!active()){try{await refreshMiners()}catch{/* Display directory error; never initiate payment from stale data. */}}
   try{
    if(wallet){const x=await api.query.system.account(wallet);balance=toFlop(x.data.free.toBigInt());
     const raw=await readVoucher(wallet);voucher=raw===null?null:toFlop(raw);
@@ -91,8 +105,9 @@ export function createEngine({sdk,api,decodeAddress,encodeAddress,miners,discove
   let m,content,escrow,account;
   try{
    content=cleanPrompt(prompt);escrow=rawFlop(flop);
-   await refreshMiners(true);
-   m=availableMiners.find(x=>x.id===minerId);if(!m)throw Error('Miner no longer appears in the current directory. Refresh and choose again');
+   await refreshMiners(true,minerId);
+   m=availableMiners.find(x=>x.id===minerId);
+   if(!m)throw Error('Miner bạn vừa chọn không còn xuất hiện trong danh bạ hiện tại. Chưa mở channel hoặc trừ FLOP. Hãy chọn lại miner khác và xác nhận giao dịch mới.');
    if(escrow<rawFlop(m.minFlop))throw Error('Amount below current miner minimum. Refresh and choose another miner');
    account=wallet;const balance=(await api.query.system.account(account)).data.free.toBigInt();
    if(balance<escrow+30000000000000000n)throw Error('Insufficient Test FLOP with fee buffer');
@@ -123,5 +138,5 @@ export function createEngine({sdk,api,decodeAddress,encodeAddress,miners,discove
   })();
   return{ok:true,startedAt:job.startedAt};
  }
- return{connect,disconnect,clearHistory,newChat,switchChat,deleteChat,status,send,signRequest,signed};
+ return{connect,disconnect,clearHistory,newChat,switchChat,deleteChat,refreshDirectory,status,send,signRequest,signed};
 }
