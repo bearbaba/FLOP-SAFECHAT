@@ -214,18 +214,24 @@ $('disconnect').onclick=async()=>{
  }catch(e){note('Không thể ngắt ví khi phiên còn hoạt động: '+e.message,true)}
 };
 function renderConversation(history,job,activeId,locked=false){
- const key=JSON.stringify({activeId,history,stage:job?.stage,channelId:job?.channelId,locked});
+ const key=JSON.stringify({activeId,history,stage:job?.stage,channelId:job?.channelId,reply:job?.reply,prompt:job?.prompt,locked});
  if(key===state.lastHistory)return;state.lastHistory=key;
  const container=$('conversation'),scroll=$('chatScroll');
  const nearBottom=scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<240;
  container.replaceChildren();$('welcome').hidden=history.length>0||!!job||locked;
- for(const entry of history){
+ const visible=[...history];
+ if(job&&job.stage!=='settled'&&job.prompt){
+  visible.push({role:'user',content:job.prompt});
+  if(job.reply)visible.push({role:'assistant',content:job.reply,verifiedPending:true});
+ }
+ for(const entry of visible){
   const user=entry.role==='user';
   const wrap=make('article','message '+(user?'user':'assistant'));
   const avatar=make('div','avatar'+(user?' user-avatar':''),user?'♙':'↗');
   const block=make('div','message-block');
   if(!user){const header=make('div','message-label','AI Miner');header.append(make('span','miner-tag','FLOP Testnet'));block.append(header)}
   block.append(make('div','bubble',entry.content||''));
+  if(entry.verifiedPending)block.append(make('div','receipt-small',job.stage==='unresolved'?'Output verified · settlement unresolved':'Output verified · awaiting settlement'));
   const r=entry.receipt;
   if(!user&&r){
    const badges=make('div','receipt-row');
@@ -350,7 +356,7 @@ function renderSessionTracker(s){
  recoveryButton.hidden=!locked||SESSION_ACTIVE.includes(j?.stage)||!validChannel(prior?.channelId);
  recoveryButton.disabled=state.busyRecovery||!!s.recovering||!!s.pending;
  $('chatInterior').classList.toggle('session-visible',hasSession);
- state.timerStart=startedAt||null;state.timerEnd=(j?.stage==='settled'||j?.stage==='unresolved')?(j?.stageUpdatedAt||Date.now()):null;
+ state.timerStart=startedAt||null;state.timerEnd=(j?.stage==='settled'||j?.stage==='unresolved')?(j?.finishedAt||j?.stageUpdatedAt||Date.now()):null;
  $('panelElapsed').textContent=startedAt?moneyDuration((state.timerEnd||Date.now())-startedAt):'—';
  if(!hasSession)return;
  if(!wasVisible){
