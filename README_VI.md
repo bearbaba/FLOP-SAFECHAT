@@ -50,6 +50,12 @@ Giao diện dạng 3 khu vực theo phong cách chat hiện đại: **sidebar t�
 - Các thông báo hướng dẫn tương tác, lỗi chat và yêu cầu ký dùng **tiếng Việt**; bốn câu hỏi **gợi ý để chat dùng tiếng Anh**. Bảng **Wallet / Agent Voucher và trạng thái của bảng ví dùng tiếng Anh**.
 - Không nhập seed phrase hoặc private key. Việc **Disconnect** trong SafeChat ngắt kết nối và xóa hội thoại local; để thu hồi quyền website trong extension, vào **Manage website access** của SubWallet.
 
+## Danh sách miner thay đổi khi nhấn gửi
+
+Nếu thấy thông báo **Miner no longer appears in the current directory** từ phiên bản cũ: danh bạ miner cộng đồng có thể đổi thứ tự khi tải lại và miner đã chọn có thể bị đẩy khỏi nhóm 15 ứng viên mặc định. Bản mới kiểm tra lại **đúng địa chỉ miner, model và HTTPS endpoint đã chọn** trong toàn bộ danh bạ khi gửi. Nếu miner vẫn còn thì tiếp tục; nếu đã biến mất hoặc giá vượt giới hạn, SafeChat dừng **trước khi mở channel và ký** — không chuyển tiền sang miner khác.
+
+Nhấn nút **↻** bên cạnh ô chọn miner để làm mới danh sách, kiểm tra lại giá/địa chỉ rồi xác nhận riêng từng lần gửi. Không có việc tự đổi miner rồi tự thanh toán. Nếu có lỗi trước khi bắt đầu, nội dung prompt vẫn giữ nguyên để bạn kiểm tra và gửi lại khi phù hợp.
+
 ## Khi có lỗi / giao dịch bị treo
 
     npm.cmd run recovery
