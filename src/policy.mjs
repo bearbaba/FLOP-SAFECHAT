@@ -1,5 +1,5 @@
 import net from 'node:net';
-export const POLICY=Object.freeze({genesis:'0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800',rpc:'wss://testnet.flop.network',indexer:'https://flop.tensormesh.app',host:'127.0.0.1',port:8789,maxTokens:128,maxDurationSeconds:1200});
+export const POLICY=Object.freeze({genesis:'0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800',rpc:'wss://testnet.flop.network',indexer:'https://flop.tensormesh.app',host:'127.0.0.1',port:8789,maxTokens:512,maxDurationSeconds:1200,spendCap:'0.95'});
 export function rawFlop(input){
  const s=String(input??'');
  if(!/^(0|[1-9]\d{0,2})(?:\.\d{1,6})?$/.test(s))throw Error('Invalid amount (up to 6 decimals)');
