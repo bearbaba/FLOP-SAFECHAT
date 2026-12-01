@@ -285,3 +285,54 @@ test('stalled SubWallet permission shows recoverable retry UI',()=>{
  assert.match(adapter,/permissionTimeoutMs=15000/);
  assert.match(adapter,/pendingEnable=new WeakMap/);
 });
+
+
+test('directory preserves exactly selected miner when moving outside the default 15 candidates',()=>{
+ const address='5GpF3ztimbYePQTQymbnjr6VKhkpYbphggmkLVPEm4dydDaK';
+ const favorite={miner:address,model:'qwen/qwen3-8b',endpoint:'https://fav.f.tensormesh.app',minEscrowFlop:0.9};
+ const better=Array.from({length:17},(_,i)=>({miner:address,model:'qwen/qwen3-8b',endpoint:'https://node-'+i+'.f.tensormesh.app',minEscrowFlop:0.4}));
+ const options={decodeAddress:x=>x,encodeAddress:x=>x};
+ const favoriteId=parseMinerDirectory({data:[favorite]},options)[0].id;
+ const normal=parseMinerDirectory({data:[...better,favorite]},options);
+ assert.equal(normal.length,15);
+ assert.equal(normal.some(m=>m.id===favoriteId),false);
+ const preserved=parseMinerDirectory({data:[...better,favorite]},options,{preferredId:favoriteId});
+ assert.equal(preserved.length,15);
+ assert.equal(preserved.some(m=>m.id===favoriteId),true);
+ assert.equal(preserved.find(m=>m.id===favoriteId).endpoint,favorite.endpoint);
+ assert.equal(preserved.find(m=>m.id===favoriteId).miner,favorite.miner);
+});
+
+test('send rechecks fresh directory but never substitutes different miner or pays after disappearance',async()=>{
+ const address='5GpF3ztimbYePQTQymbnjr6VKhkpYbphggmkLVPEm4dydDaK';
+ const favorite={miner:address,model:'qwen/qwen3-8b',endpoint:'https://fav.f.tensormesh.app',minEscrowFlop:0.9};
+ const better=Array.from({length:16},(_,i)=>({miner:address,model:'qwen/qwen3-8b',endpoint:'https://new-'+i+'.f.tensormesh.app',minEscrowFlop:0.4}));
+ let data={data:[favorite]},fetchCount=0,calls=[];
+ const directory=createMinerDiscovery({decodeAddress:x=>x,encodeAddress:x=>x,fetchImpl:async()=>{fetchCount++;return{ok:true,json:async()=>data}}});
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'safechat-preferred-'));
+ const engine=createEngine({sdk:{runDirectSession:async args=>{calls.push(args);return{channelId:CID,reply:'ok',settleTx:CID}}},api:chain,decodeAddress:x=>x,encodeAddress:x=>x,miners:[],discoverMiners:directory.load,journalFile:path.join(dir,'journal.json')});
+ engine.connect(ADDR);
+ const original=(await engine.status()).miners[0];
+ data={data:[...better,favorite]}; // selected miner still exists, but beyond top 15
+ await engine.send({minerId:original.id,prompt:'Test unchanged miner',flop:'0.9'});
+ await sleep(30);
+ assert.equal((await engine.status()).job.stage,'settled');
+ assert.equal(calls.length,1);
+ assert.equal(calls[0].miner,favorite.miner);
+ assert.equal(calls[0].endpoint,favorite.endpoint);
+ assert.ok(fetchCount>=2,'send must force an updated directory fetch');
+ data={data:better}; // original miner now truly disappears
+ await assert.rejects(engine.send({minerId:original.id,prompt:'Must not pay',flop:'0.9'}),/Miner bạn vừa chọn không còn xuất hiện/);
+ assert.equal(calls.length,1,'must not open a second channel for another miner');
+ assert.equal(fs.existsSync(path.join(dir,'journal.json')),true,'previous successful journal file remains; next attempt cannot open channel');
+});
+
+test('authenticated refresh endpoint is wired and old miner is never silently substituted on the client',()=>{
+ const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const js=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const server=fs.readFileSync(new URL('../src/http.mjs',import.meta.url),'utf8');
+ assert.match(html,/id="refreshMiners"/);
+ assert.match(js,/\/api\/miners\/refresh/);
+ assert.match(js,/Miner bạn chọn đã thay đổi/);
+ assert.match(server,/case '\/api\/miners\/refresh'/);
+});
