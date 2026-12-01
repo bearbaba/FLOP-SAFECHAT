@@ -5,7 +5,7 @@ import {POLICY,validateMiners,rawFlop,httpsEndpoint} from './policy.mjs';
 // identity, calibration and signed receipts when runDirectSession actually starts.
 const allowedMinerHosts=['.f.tensormesh.app','.flopmesh.com'];
 const modelRank={'qwen/qwen3-8b':0,'qwen/qwen3-14b':1,'qwen/qwen3-4b':2,'qwen/qwen3-1.7b':3};
-export function parseMinerDirectory(json,{decodeAddress,encodeAddress}){
+export function parseMinerDirectory(json,{decodeAddress,encodeAddress},{preferredId=null}={}){
  if(!json||!Array.isArray(json.data))throw Error('Miner directory response is invalid');
  if(json.data.length>250)throw Error('Unexpected miner directory size');
  const seen=new Set(),candidates=[];
@@ -25,22 +25,42 @@ export function parseMinerDirectory(json,{decodeAddress,encodeAddress}){
   }catch{/* Reject individual untrusted directory entries, not the entire catalog. */}
  }
  candidates.sort((a,b)=>(modelRank[a.model]-modelRank[b.model])||Number(a.minFlop)-Number(b.minFlop));
- return validateMiners(candidates.slice(0,15));
+ // A directory can reorder its top 15 offers between display and Send.
+ // Keep the EXACT selected miner, model and HTTPS endpoint if it still exists
+ // in the fresh directory. Never silently substitute a different operator.
+ const preferred=typeof preferredId==='string'?candidates.find(m=>m.id===preferredId):null;
+ const limited=candidates.slice(0,15);
+ if(preferred&&!limited.some(m=>m.id===preferred.id)){
+  limited[14]=preferred;
+ }
+ return validateMiners(limited);
 }
 export function createMinerDiscovery({decodeAddress,encodeAddress,fetchImpl=fetch,clock=()=>Date.now()}){
- let expires=0,cache=[],inflight=null;
- async function load(force=false){
-  if(!force&&clock()<expires)return cache;
-  if(inflight)return inflight;
-  inflight=(async()=>{
-   const response=await fetchImpl(POLICY.indexer+'/api/miners',{signal:AbortSignal.timeout(12000),redirect:'error',headers:{accept:'application/json'}});
-   if(!response.ok)throw Error('Miner directory unavailable: HTTP '+response.status);
-   const json=await response.json();
-   const miners=parseMinerDirectory(json,{decodeAddress,encodeAddress});
-   if(!miners.length)throw Error('No eligible miner currently offers sessions within the spending cap');
-   cache=miners;expires=clock()+45000;return cache;
-  })();
-  try{return await inflight}finally{inflight=null}
+ let expires=0,cacheRaw=null,inflight=null;
+ async function load(force=false,preferredId=null){
+  // A cached raw directory can be re-filtered for a selected miner outside
+  // the displayed top 15. A force refresh always requests current offers.
+  if(!force&&clock()<expires&&cacheRaw){
+   return parseMinerDirectory(cacheRaw,{decodeAddress,encodeAddress},{preferredId});
+  }
+  if(!inflight){
+   inflight=(async()=>{
+    const response=await fetchImpl(POLICY.indexer+'/api/miners',{signal:AbortSignal.timeout(12000),redirect:'error',headers:{accept:'application/json'}});
+    if(!response.ok)throw Error('Miner directory unavailable: HTTP '+response.status);
+    const json=await response.json();
+    const result=parseMinerDirectory(json,{decodeAddress,encodeAddress},{preferredId});
+    if(!result.length)throw Error('No eligible miner currently offers sessions within the spending cap');
+    cacheRaw=json;expires=clock()+45000;
+    return json;
+   })();
+  }
+  let raw;
+  try{raw=await inflight}finally{inflight=null}
+  // Re-parse *after* the shared network request for this caller's preferred
+  // miner even if the request was initiated by a separate status refresh.
+  const candidates=parseMinerDirectory(raw,{decodeAddress,encodeAddress},{preferredId});
+  if(!candidates.length)throw Error('No eligible miner currently offers sessions within the spending cap');
+  return candidates;
  }
  return{load};
 }
