@@ -21,3 +21,15 @@ test('bounded scan uses finalized head, and returns no recommendation without ev
  assert.equal(result.recommended,null);assert.equal(result.scanned,4);assert.deepEqual(calls,[99,98,97]);
  await assert.rejects(findRecentSettlement(api,[miner],{limit:25}),/Invalid scan bound/);
 });
+
+
+test('unresponsive finalized RPC returns within scan deadline without selecting a miner',async()=>{
+ const api={rpc:{chain:{getFinalizedHead:()=>new Promise(()=>{})}}};
+ await assert.rejects(findRecentSettlement(api,[miner],{timeoutMs:15}),/Miner scan RPC deadline/);
+});
+test('scan stops on slow block read without inventing evidence',async()=>{
+ const h={toHex:()=>hash};
+ const api={rpc:{chain:{getFinalizedHead:async()=>h,getHeader:async()=>({number:{toNumber:()=>100}}),getBlockHash:async()=>h,getBlock:()=>new Promise(()=>{})}},at:async()=>({query:{system:{events:async()=>[success,settled]}}})};
+ const r=await findRecentSettlement(api,[miner],{timeoutMs:20});
+ assert.equal(r.recommended,null);assert.ok(r.failed>0);assert.equal(r.timedOut,true);
+});
