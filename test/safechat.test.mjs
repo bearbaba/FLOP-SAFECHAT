@@ -411,3 +411,31 @@ test('connected wallet UI hides all connect/retry controls during an ongoing ses
  assert.match(js,/settled&&Number\.isFinite\(voucherValue\)&&voucherValue>0/);
  assert.match(js,/j\?\.stage==='waiting-for-miner'/);
 });
+
+
+test('Voucher activity from a later wallet transfer never inflates an already settled chat receipt',async()=>{
+ let voucherRaw=0n;
+ const testApi={...chain,query:{...chain.query,
+   retainedBootstrap:{configuration:async()=>({toJSON:()=>({deployment:{instruments:['voucher-id']}})})},
+   assets:{account:async()=>({isSome:true,unwrap:()=>({balance:{toBigInt:()=>voucherRaw}})})}
+ }};
+ const {engine}=(()=>{
+   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'safechat-frozen-voucher-'));
+   const sdk={runDirectSession:async()=>{
+     voucherRaw=900000000000000000n;
+     return{channelId:CID,reply:'Hello',settleTx:CID};
+   }};
+   return{engine:createEngine({sdk,api:testApi,decodeAddress:x=>x,encodeAddress:x=>x,miners:validateMiners([miner]),journalFile:path.join(dir,'journal.json')})};
+ })();
+ engine.connect(ADDR);
+ await engine.send({minerId:'public-1',prompt:'One paid answer',flop:'0.35'});
+ await sleep(25);
+ const before=await engine.status();
+ assert.equal(before.job.stage,'settled');
+ assert.equal(before.job.voucherDelta,'0.900000');
+ assert.ok(before.job.events.some(e=>e.code==='voucher-observed'));
+ voucherRaw=1900000000000000000n; // unrelated later payment to same wallet
+ const after=await engine.status();
+ assert.equal(after.voucher,'1.900000');
+ assert.equal(after.job.voucherDelta,'0.900000','prior chat must not claim new voucher balance change');
+});
