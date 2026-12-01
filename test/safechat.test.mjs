@@ -207,7 +207,7 @@ test('sidebar switching fails closed while a signing request is pending',async()
 test('new UI exposes real sidebar/chat/wallet controls without fabricated voucher examples',()=>{
  const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
  const js=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- for(const id of ['sidebar','chatList','newChat','conversation','prompt','miner','amount','send','accountPanel','walletToggle','loadWallet','connect','disconnect','voucherBalance','balance','signBox','sign','decline','session','voucherStatus','receipt'])assert.match(html,new RegExp('id="'+id+'"'));
+ for(const id of ['sidebar','chatList','newChat','conversation','prompt','autoMinerLabel','send','accountPanel','walletToggle','loadWallet','connect','disconnect','voucherBalance','balance','signBox','sign','decline','session','voucherStatus','receipt'])assert.match(html,new RegExp('id="'+id+'"'));
  assert.match(html,/max-width:750px/);
  assert.match(js,/\/api\/chats\/new/);
  assert.match(js,/\/api\/chats\/select/);
@@ -502,11 +502,11 @@ test('chat mutations serialize UI actions and refresh stale chat IDs after polli
 });
 
 
-test('recommended miner requires explicit finalized settlement evidence; advanced choices are separate',()=>{
+test('recommended miner requires explicit finalized settlement evidence; no manual candidate list',()=>{
  const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
  const js=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- assert.match(html,/id="scanMiner"/);assert.match(html,/id="advancedMiners"/);
- assert.match(js,/const shown=advanced\?miners:miners\.filter/);
+ assert.match(html,/id="autoMinerLabel"/);assert.doesNotMatch(html,/id="advancedMiners"|id="scanMiner"/);
+ assert.match(js,/miners\.find\(x=>x\.id===state\.recommended\?\.id/);
  assert.match(js,/api\('\/api\/miners\/recommend'/);
  assert.match(js,/Không tự chọn ngẫu nhiên/);
 });
