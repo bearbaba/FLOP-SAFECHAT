@@ -30,8 +30,18 @@ export function parseMinerDirectory(json,{decodeAddress,encodeAddress},{preferre
  // in the fresh directory. Never silently substitute a different operator.
  const preferred=typeof preferredId==='string'?candidates.find(m=>m.id===preferredId):null;
  const limited=candidates.slice(0,15);
+ // Keep at least one offer for each available model rather than hiding 14B behind 8B.
+ for(const model of Object.keys(modelRank)){
+  if(limited.some(x=>x.model===model))continue;
+  const offer=candidates.find(x=>x.model===model);
+  if(!offer)continue;
+  if(limited.length<15){limited.push(offer);continue}
+  const index=limited.findLastIndex(x=>limited.filter(y=>y.model===x.model).length>1);
+  if(index>=0)limited[index]=offer;
+ }
  if(preferred&&!limited.some(m=>m.id===preferred.id)){
-  limited[14]=preferred;
+  const index=limited.findLastIndex(x=>limited.filter(y=>y.model===x.model).length>1);
+  limited[index>=0?index:14]=preferred;
  }
  return validateMiners(limited);
 }
