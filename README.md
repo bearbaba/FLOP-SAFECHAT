@@ -30,6 +30,12 @@ Then open http://127.0.0.1:8789/ in Chrome with SubWallet, using a separate Test
 
 Each new message is a **new paid session**, but the last six exchanges are retained in memory while the local server is running for multi-turn context. Clear Chat or disconnect to remove this conversation from RAM. No chat history is written to disk. **End-to-end settlement on a real wallet has not yet been tested using this version**; the CI scenario simulates it. Treat this as an experimental Testnet client, not a guarantee of successful voucher generation.
 
+## Sidebar-first interface
+
+The local app now has a dark recent-chats sidebar, a wide message workspace, an anchored composer, and a wallet/Voucher panel. The sidebar supports New chat, switching and deleting threads; each thread has isolated in-memory context. Enter sends and Shift+Enter adds a newline. Mobile/tablet layouts can open sidebar and wallet as drawers.
+
+**Privacy boundary:** chat history is volatile, retained only in the local Node process RAM. It is lost on app restart or wallet disconnect; deleting a chat does not delete already settled on-chain payment receipts. Wallet balances and Voucher metrics in the UI are read from the Testnet; the UI does not seed fake numbers or receipts.
+
 ## If an inference or settlement becomes unresolved
 
 Run:
