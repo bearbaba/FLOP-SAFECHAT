@@ -31,7 +31,7 @@ export function createEngine({sdk,api,decodeAddress,encodeAddress,miners,discove
  resetThreads();
  let availableMiners=miners,minerError=null,minerCheckedAt=0,minerRefresh=null;
  try{journal=JSON.parse(fs.readFileSync(journalFile,'utf8'))}catch{}
- const saveJournal=v=>{journal=v;fs.mkdirSync(path.dirname(journalFile),{recursive:true,mode:0o700});const tmp=journalFile+'.new';fs.writeFileSync(tmp,JSON.stringify(v,null,2),{mode:0o600});fs.renameSync(tmp,journalFile)};
+ const saveJournal=v=>{fs.mkdirSync(path.dirname(journalFile),{recursive:true,mode:0o700});const tmp=journalFile+'.new';fs.writeFileSync(tmp,JSON.stringify(v,null,2),{mode:0o600});fs.renameSync(tmp,journalFile);journal=v};
  async function refreshMiners(force=false,preferredId=null){
   if(!discoverMiners)return availableMiners;
   if(!force&&minerCheckedAt&&now()-minerCheckedAt<45000&&(!preferredId||availableMiners.some(m=>m.id===preferredId)))return availableMiners;
