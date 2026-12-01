@@ -48,6 +48,14 @@ The third-party directory's top 15 may be reordered between selection and Send. 
 
 Use the compact **↻ Refresh miners** control to reload offers. Confirm the selected miner and escrow before every paid message. A prepayment error does not clear the prompt.
 
+## Wallet state and payment progress
+
+When a wallet is linked in the local server, My Wallet displays **Connected · FLOP Testnet** and live chain balances. Connect and Retry buttons are hidden until the account is disconnected. Disconnect is disabled while a transaction or extension signature is active.
+
+The in-chat transaction tracker shows six **distinct observed milestones**: preparation, signature returned by SubWallet, channel ID prepared, miner result verified, SDK settlement result, and Agent Voucher balance increase observed on-chain. A channel ID is **not** proof of settlement; SDK settlement completion is **not** proof of Voucher minting. The timer is elapsed time only, not an ETA. Overlong sessions get a warning without automatically starting a replacement payment.
+
+**Important:** If a session is currently opening/waiting for miner/settling, do not stop the local Node server or restart the app just to update the UI. Wait for confirmation or check the channel on Explorer first. A pre-existing unresolved session is blocked until on-chain status is independently reviewed.
+
 ## If an inference or settlement becomes unresolved
 
 Run:
