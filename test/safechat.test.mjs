@@ -489,3 +489,14 @@ test('community onboarding shows real Testnet risks and Send fails closed when s
  assert.match(js,/\$\('send'\)\.disabled=!ready/);
  assert.match(js,/catch\(e\)\{\$\('send'\)\.disabled=true/);
 });
+
+
+test('chat mutations serialize UI actions and refresh stale chat IDs after polling',()=>{
+ const js=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ assert.match(js,/if\(state\.busyChat\|\|state\.busySending\|\|state\.busySigning\)return/);
+ assert.match(js,/e\.message==='Chat does not exist'/);
+ assert.match(js,/const next=refreshTail\.then\(readState\)/);
+ assert.match(js,/await chatAction\('\/api\/chats\/delete'/);
+ assert.match(js,/await chatAction\('\/api\/chats\/new'/);
+ assert.match(js,/if\(!state\.busyRefresh&&!state\.busyChat\)refresh\(\)/);
+});
