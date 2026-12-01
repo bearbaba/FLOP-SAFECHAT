@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {POLICY,rawFlop,cleanPrompt} from './policy.mjs';
+import {findRecentSettlement} from './miner-evidence.mjs';
 
 // Browser-extension-only, single-channel, fail-closed. No private keys in this process.
 export function createEngine({sdk,api,decodeAddress,encodeAddress,miners,discoverMiners,journalFile,now=()=>Date.now()}){
@@ -59,6 +60,20 @@ export function createEngine({sdk,api,decodeAddress,encodeAddress,miners,discove
   if(sending||active())throw Error('Cannot refresh miner offers during an active payment');
   await refreshMiners(true);
   return {miners:availableMiners,checkedAt:minerCheckedAt};
+ }
+ let recommendationFlight=null,lastRecommendation=null,recommendedAt=0;
+ async function recommendMiner(){
+  if(sending||active()||pending)throw Error('Cannot scan during an active payment');
+  if(recommendationFlight)return recommendationFlight;
+  if(lastRecommendation&&now()-recommendedAt<60000)return lastRecommendation;
+  recommendationFlight=(async()=>{
+   const fresh=await refreshMiners(true);
+   const candidates=fresh.filter(m=>m.miner!==journal?.miner);
+   const result=await findRecentSettlement(api,candidates);
+   lastRecommendation={...result,checkedAt:now()};recommendedAt=now();
+   return lastRecommendation;
+  })();
+  try{return await recommendationFlight}finally{recommendationFlight=null}
  }
  async function readVoucher(address){
   const cfg=(await api.query.retainedBootstrap.configuration()).toJSON();
@@ -160,5 +175,5 @@ export function createEngine({sdk,api,decodeAddress,encodeAddress,miners,discove
   })();
   return{ok:true,startedAt:job.startedAt};
  }
- return{connect,disconnect,clearHistory,newChat,switchChat,deleteChat,refreshDirectory,status,send,signRequest,signed};
+ return{connect,disconnect,clearHistory,newChat,switchChat,deleteChat,refreshDirectory,recommendMiner,status,send,signRequest,signed};
 }
