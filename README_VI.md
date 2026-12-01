@@ -64,6 +64,28 @@ Nhấn nút **↻** bên cạnh ô chọn miner để làm mới danh sách, ki�
 - Trong lúc status là **Waiting for miner**, **Opening**, **Settling** hoặc đang chờ chữ ký, đừng đóng terminal/chạy lại `npm.cmd start`, đừng gửi lại prompt hoặc chuyển ví. Sau khi kết thúc hoặc xác minh trạng thái chain, mới cập nhật code. Nếu session không rõ kết quả, chạy `npm.cmd run recovery` để đọc journal (lệnh này không tự giải quyết kênh on-chain).
 - Lịch sử các phiên được giữ trong RAM; dữ liệu Voucher của một phiên không tự động cộng dồn các lần chuyển Voucher ngoài phiên sau này.
 
+## Khởi động báo RPC timed out / RPC unreachable
+
+Endpoint duy nhất được FLOP Labs công bố cho **Testnet** là `wss://testnet.flop.network`. FLOP SDK 0.14.0 đã có giới hạn thời gian kết nối; SafeChat dùng mặc định **45 giây** thay vì 10 giây, vẫn bắt buộc kiểm tra genesis trước khi sử dụng ví. Nếu máy hoặc public RPC bị chậm/ngắt kết nối, không có cách sửa frontend để tự tạo lại quyền truy cập RPC.
+
+Khi thấy `RPC unreachable`, **đừng xóa `.local/session-journal.json`**, đừng gửi lại một giao dịch chưa xác định và đừng đổi RPC sang Devnet. Trước tiên chạy lệnh kiểm tra **chỉ đọc, không cần kết nối ví**:
+
+    npm.cmd run rpc:check
+
+Kết quả gồm kiểm tra DNS, kết nối TCP 443 và WebSocket RPC, sau đó đối chiếu genesis/block. Nếu muốn điều chỉnh thời gian chờ của FLOP SDK khi mạng chậm, với **Git Bash**:
+
+    export FLOP_RPC_TIMEOUT_MS=60000
+    npm.cmd start
+
+Hoặc dùng **PowerShell**:
+
+    $env:FLOP_RPC_TIMEOUT_MS="60000"
+    npm.cmd start
+
+Chỉ chấp nhận giá trị 10.000–120.000 ms. Nếu DNS/TCP không thành công, thử kết nối Internet hoặc mạng hotspot khác và kiểm tra firewall/proxy. Nếu DNS/TCP hoạt động nhưng WebSocket RPC vẫn lỗi, có thể phía RPC quá tải/chặn kết nối; theo dõi kênh chính thức của FLOP Labs. **Không có RPC Testnet dự phòng được xác minh trong tài liệu chính thức.** Không có giao dịch nào được tạo ở bước kiểm tra RPC.
+
+**Lưu ý:** Nếu trước đó đã có payment channel đang xử lý, chỉ khởi động lại sau khi xác minh trạng thái kênh; CI PASS không kiểm tra kết nối RPC trực tiếp hoặc bảo đảm thanh toán thành công.
+
 ## Khi có lỗi / giao dịch bị treo
 
     npm.cmd run recovery
