@@ -10,7 +10,8 @@
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test test/*.test.mjs",
-    "recovery": "node scripts/recovery.mjs"
+    "recovery": "node scripts/recovery.mjs",
+    "rpc:check": "node scripts/rpc-check.mjs"
   },
   "dependencies": {
     "@flop-labs/sdk": "0.14.0",
