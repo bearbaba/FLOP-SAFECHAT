@@ -251,3 +251,37 @@ test('top bar wallet button invokes extension connection and localized copy matc
  assert.doesNotMatch(html,/data-prompt="Giải thích/);
  assert.doesNotMatch(html,/id="loadWallet">↗ Lấy tài khoản/);
 });
+
+
+test('SubWallet popup timeout releases UI and retry reuses the same still-pending permission request',async()=>{
+ let calls=0,grant;
+ const pending=new Promise(resolve=>{grant=resolve});
+ const ext={accounts:{get:async()=>[{address:ADDR,type:'sr25519'}]},signer:{signPayload:async()=>({}),signRaw:async()=>({})}};
+ const browser={injectedWeb3:{'subwallet-js':{enable:()=>{calls++;return pending}}}};
+ const options={retries:0,permissionTimeoutMs:8,accountsTimeoutMs:100};
+ await assert.rejects(connectToInjectedSubWallet(browser,options),/still pending/);
+ assert.equal(calls,1);
+ const retry=connectToInjectedSubWallet(browser,{...options,permissionTimeoutMs:100});
+ await new Promise(resolve=>setTimeout(resolve,2));
+ assert.equal(calls,1,'retry must not trigger an additional unresolved permission popup');
+ grant(ext);
+ const result=await retry;
+ assert.equal(result.accounts.length,1);
+ assert.equal(result.accounts[0].address,ADDR);
+});
+test('SubWallet accounts fetch has a timeout rather than permanently locking Connect',async()=>{
+ const extension={accounts:{get:()=>new Promise(()=>{})},signer:{signPayload(){},signRaw(){}}};
+ const browser={injectedWeb3:{'subwallet-js':{enable:async()=>extension}}};
+ await assert.rejects(connectToInjectedSubWallet(browser,{retries:0,permissionTimeoutMs:50,accountsTimeoutMs:8}),/Cannot read SubWallet accounts/);
+});
+test('stalled SubWallet permission shows recoverable retry UI',()=>{
+ const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const js=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const adapter=fs.readFileSync(new URL('../public/wallet-adapter.mjs',import.meta.url),'utf8');
+ assert.match(html,/id="retryWallet" hidden/);
+ assert.match(html,/id="walletHelp" hidden/);
+ assert.match(js,/\$\('retryWallet'\)\.onclick=\(\)=>requestWalletAccess\(\)/);
+ assert.match(js,/state\.busyWallet=false/);
+ assert.match(adapter,/permissionTimeoutMs=15000/);
+ assert.match(adapter,/pendingEnable=new WeakMap/);
+});
