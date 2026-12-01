@@ -6,6 +6,13 @@ import {POLICY,rawFlop,cleanPrompt} from './policy.mjs';
 // Browser-extension-only, single-channel, fail-closed. No private keys in this process.
 export function createEngine({sdk,api,decodeAddress,encodeAddress,miners,discoverMiners,journalFile,now=()=>Date.now()}){
  let wallet=null,pending=null,sequence=0,job=null,journal=null,sending=false,history=[];
+ function event(code){
+  if(!job)return;
+  if(!Array.isArray(job.events))job.events=[];
+  job.events.push({code,at:now()});
+  if(job.events.length>24)job.events=job.events.slice(-24);
+  job.stageUpdatedAt=now();
+ }
  let threads=[],threadId=null; // Volatile only: never persist prompts or chat titles to disk
  function thread(){return threads.find(x=>x.id===threadId)}
  function makeThread(){
@@ -78,21 +85,27 @@ export function createEngine({sdk,api,decodeAddress,encodeAddress,miners,discove
     }}
    block=(await api.rpc.chain.getHeader()).number.toString();
   }catch(e){error=String(e?.message||e).slice(0,150)}
-  return {network:'FLOP Testnet',genesis:POLICY.genesis,wallet,balance,voucher,block,error,miners:availableMiners,minerDirectory:{source:POLICY.indexer,official:false,verified:false,checkedAt:minerCheckedAt,error:minerError},history:history.slice(-12),chats:chatMeta(),activeChatId:threadId,job:job?{stage:job.stage,channelId:job.channelId,reply:job.reply,receipt:job.receipt,voucherDelta:job.voucherDelta??null,error:job.error,startedAt:job.startedAt}:null,locked:!!journal,journal,pending:pending?{id:pending.id,kind:pending.kind,address:pending.payload.address,preview:pending.kind==='payload'?String(pending.payload.method||'').slice(0,48):String(pending.payload.data||'').slice(0,48)}:null};
+  return {network:'FLOP Testnet',genesis:POLICY.genesis,wallet,balance,voucher,block,error,miners:availableMiners,minerDirectory:{source:POLICY.indexer,official:false,verified:false,checkedAt:minerCheckedAt,error:minerError},history:history.slice(-12),chats:chatMeta(),activeChatId:threadId,job:job?{stage:job.stage,channelId:job.channelId,reply:job.reply,receipt:job.receipt,voucherDelta:job.voucherDelta??null,error:job.error,startedAt:job.startedAt,stageUpdatedAt:job.stageUpdatedAt??job.startedAt,events:job.events||[],miner:job.miner??null,model:job.model??null,escrowFlop:job.escrowFlop??null}:null,locked:!!journal,journal,pending:pending?{id:pending.id,kind:pending.kind,address:pending.payload.address,preview:pending.kind==='payload'?String(pending.payload.method||'').slice(0,48):String(pending.payload.data||'').slice(0,48)}:null};
  }
  function ask(kind,payload){
   if(!wallet||pending)throw Error('No wallet or another signature is pending');
   if(normalize(payload?.address)!==wallet)throw Error('Signature account mismatch');
   if(kind==='payload'&&String(payload.genesisHash).toLowerCase()!==POLICY.genesis)throw Error('Wrong genesis hash in signer request');
   if(kind==='raw'&&(!/^0x[0-9a-f]*$/i.test(payload.data||'')||payload.data.length>8194))throw Error('Raw signing payload invalid');
-  return new Promise((resolve,reject)=>{const id=++sequence;const timer=setTimeout(()=>{if(pending?.id===id){pending=null;reject(Error('Signature request timed out'))}},120000);pending={id,kind,payload,resolve,reject,timer}});
+  return new Promise((resolve,reject)=>{
+   const id=++sequence;
+   event('signature-requested');
+   const timer=setTimeout(()=>{if(pending?.id===id){pending=null;event('signature-timeout');reject(Error('Signature request timed out'))}},120000);
+   pending={id,kind,payload,resolve,reject,timer};
+  });
  }
  function signRequest(id){if(!pending||pending.id!==id)throw Error('Signature request no longer exists');return{id,kind:pending.kind,payload:pending.payload}}
  function signed({id,signature,signedTransaction,error}){
   if(!pending||pending.id!==id)throw Error('Signature request no longer exists');
   const p=pending;pending=null;clearTimeout(p.timer);
-  if(error){p.reject(Error('Wallet declined signature'));return{ok:true}}
+  if(error){event('signature-declined');p.reject(Error('Wallet declined signature'));return{ok:true}}
   if(!/^0x[0-9a-fA-F]{128,260}$/.test(signature||'')){p.reject(Error('Invalid signature'));throw Error('Invalid signature')}
+  event('signature-returned');
   p.resolve({id,signature,...(typeof signedTransaction==='string'?{signedTransaction}:{})});return{ok:true};
  }
  async function send({minerId,prompt,flop}){
@@ -111,7 +124,8 @@ export function createEngine({sdk,api,decodeAddress,encodeAddress,miners,discove
    account=wallet;const balance=(await api.query.system.account(account)).data.free.toBigInt();
    if(balance<escrow+30000000000000000n)throw Error('Insufficient Test FLOP with fee buffer');
    const voucherBefore=await readVoucher(account).catch(()=>null);
-   job={stage:'starting',startedAt:now(),channelId:null,reply:null,receipt:null,error:null,voucherBefore:voucherBefore===null?null:voucherBefore.toString(),voucherDelta:null};
+   job={stage:'starting',startedAt:now(),stageUpdatedAt:now(),channelId:null,reply:null,receipt:null,error:null,voucherBefore:voucherBefore===null?null:voucherBefore.toString(),voucherDelta:null,miner:m.miner,model:m.model,escrowFlop:flop,events:[]};
+   event('session-started');
    const t=thread();t.job=job;t.updatedAt=now();
    if(t.title==='Cuộc trò chuyện mới')t.title=content.slice(0,54);
    saveJournal({wallet:account,miner:m.miner,amountFlop:flop,channelId:null,stage:'unresolved',startedAt:job.startedAt});
@@ -120,20 +134,20 @@ export function createEngine({sdk,api,decodeAddress,encodeAddress,miners,discove
   const signer={signPayload:p=>ask('payload',p),signRaw:p=>ask('raw',p)};
   (async()=>{
    try{
-    job.stage='opening';
+    job.stage='opening';event('session-opening');
     const res=await sdk.runDirectSession({api,signer:{address:account,signer},miner:m.miner,endpoint:m.endpoint,model:m.model,
       chat:{version:'flop.chat-turn.v2',model:m.model,messages:[{role:'system',content:'Answer clearly, accurately and safely.'},...history.slice(-10).map(({role,content})=>({role,content})),{role:'user',content}]},
       maxTokens:POLICY.maxTokens,maxDurationSeconds:POLICY.maxDurationSeconds,maxFlop:escrow,via:'force',indexerUrl:POLICY.indexer,
-      onPrepared:async intent=>{job.channelId=typeof intent.channelId==='string'?intent.channelId:('0x'+Buffer.from(intent.channelId).toString('hex'));job.stage='waiting-for-miner';saveJournal({...journal,channelId:job.channelId})},
-      onVerified:async receipt=>{job.stage='settling';try{const raw=new TextDecoder().decode(receipt.output),data=JSON.parse(raw.slice(raw.indexOf('{')));job.reply=String(data?.content??data?.message?.content??'').slice(0,12000)}catch{job.reply='Output verified; consult receipt for details.'}}
+      onPrepared:async intent=>{job.channelId=typeof intent.channelId==='string'?intent.channelId:('0x'+Buffer.from(intent.channelId).toString('hex'));job.stage='waiting-for-miner';event('channel-prepared');saveJournal({...journal,channelId:job.channelId})},
+      onVerified:async receipt=>{job.stage='settling';event('inference-verified');try{const raw=new TextDecoder().decode(receipt.output),data=JSON.parse(raw.slice(raw.indexOf('{')));job.reply=String(data?.content??data?.message?.content??'').slice(0,12000)}catch{job.reply='Output verified; consult receipt for details.'}}
     });
     job.channelId=typeof res.channelId==='string'?res.channelId:(res.channelId?('0x'+Buffer.from(res.channelId).toString('hex')):(job.channelId||''));job.reply=String(res.reply??job.reply??'').slice(0,12000);
     job.receipt={channelId:job.channelId,miner:m.miner,escrowFlop:flop,settleTx:res.settleTx??res.settlement?.txHash??null,minerPaidRaw:res.settlement?.minerPaid?.toString?.()??null,cooperative:res.settlement?.cooperative??null};
-    job.stage='settled';
+    job.stage='settled';event('sdk-settlement-returned');
     history.push({role:'user',content},{role:'assistant',content:job.reply||'[Không nhận được văn bản]',receipt:job.receipt});
     if(history.length>12){history=history.slice(-12);thread().history=history}
     thread().updatedAt=now();saveJournal(null);
-   }catch(e){job.error=String(e?.message||e).slice(0,500);job.stage='unresolved';saveJournal({...journal,stage:'unresolved',channelId:job.channelId,error:job.error})}
+   }catch(e){job.error=String(e?.message||e).slice(0,500);job.stage='unresolved';event('session-unresolved');saveJournal({...journal,stage:'unresolved',channelId:job.channelId,error:job.error})}
   })();
   return{ok:true,startedAt:job.startedAt};
  }
