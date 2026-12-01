@@ -40,6 +40,7 @@ export function createLocalServer(engine,token){
    switch(url.pathname){
     case '/api/connect':out=engine.connect(body.address);break;
     case '/api/disconnect':out=engine.disconnect();break;
+    case '/api/history/clear':out=engine.clearHistory();break;
     case '/api/send':out=await engine.send(body);break;
     case '/api/signed':out=engine.signed(body);break;
     default:return failure(res,404,'Not found');
