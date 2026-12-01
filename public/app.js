@@ -27,6 +27,7 @@ $('sign').onclick=async()=>{if(busySign||lastSignatureId===null)return;busySign=
  const result=kind==='payload'?await sg.signPayload(payload):await sg.signRaw(payload);
  await api('/api/signed',{id,signature:result.signature,signedTransaction:result.signedTransaction});say('Chữ ký đã trả về cho phiên đang chạy.');
  }catch(e){say('Không ký được: '+e.message)}finally{busySign=false;await refresh()}};
+$('clearConversation').onclick=async()=>{try{await api('/api/history/clear',{});say('Đã xóa lịch sử chat trong RAM (không hủy các giao dịch on-chain).');await refresh()}catch(e){say(e.message)}};
 $('decline').onclick=async()=>{if(lastSignatureId===null)return;try{await api('/api/signed',{id:lastSignatureId,error:'declined'});say('Đã từ chối chữ ký. Kiểm tra trạng thái channel trước khi thử lại.')}catch(e){say(e.message)}await refresh()};
 async function refresh(){try{const s=await api('/api/state');
  account=s.wallet;$('wallet').textContent=s.wallet?'Tài khoản đang dùng: '+s.wallet:'Chưa kết nối';
@@ -37,6 +38,12 @@ async function refresh(){try{const s=await api('/api/state');
  for(const m of s.miners){const o=document.createElement('option');o.value=m.id;o.textContent=m.label+' · '+m.minFlop+' FLOP · '+new URL(m.endpoint).hostname;select.append(o)}
  if(s.miners.some(x=>x.id===current))select.value=current;
  $('minerInfo').textContent=s.minerDirectory?.error?'Danh bạ gặp lỗi: '+s.minerDirectory.error:s.miners.length+' miner ứng viên từ '+(s.minerDirectory?.source||'nguồn cộng đồng')+' — không chính thức; mỗi phiên vẫn phải xác minh on-chain và duyệt chữ ký.';
+ const convo=$('conversation');convo.replaceChildren();
+ for(const msg of (s.history||[])){
+   const p=document.createElement('div');p.style.padding='12px';p.style.borderRadius='9px';p.style.background=msg.role==='user'?'#e7f1fd':'#f2f5f9';
+   const t=document.createElement('b');t.textContent=msg.role==='user'?'Bạn':'Miner AI';p.append(t);
+   const text=document.createElement('div');text.textContent=msg.content;p.append(text);convo.append(p);
+ }
  const j=s.job;$('session').textContent=j?'Phiên: '+j.stage+(j.error?' · '+j.error:''):'Chưa có phiên';
  $('voucherStatus').textContent=j?.stage==='settled'?
   (j.voucherDelta===null?'Session SETTLED, đang chờ truy vấn thay đổi Voucher on-chain. Kiểm tra FLOPScan.':'Voucher tăng được quan sát on-chain từ trước phiên: +'+j.voucherDelta+' Voucher. Số dư hiện tại: '+(s.voucher??'chưa truy vấn được')+'.')
