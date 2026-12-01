@@ -1,10 +1,10 @@
 import net from 'node:net';
-export const POLICY=Object.freeze({genesis:'0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800',rpc:'wss://testnet.flop.network',indexer:'https://flop.tensormesh.app',host:'127.0.0.1',port:8789,maxTokens:512,maxDurationSeconds:1200,spendCap:'0.95'});
+export const POLICY=Object.freeze({genesis:'0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800',rpc:'wss://testnet.flop.network',indexer:'https://flop.tensormesh.app',host:'127.0.0.1',port:8789,maxTokens:512,maxDurationSeconds:1200,spendCap:'2'});
 export function rawFlop(input){
  const s=String(input??'');
  if(!/^(0|[1-9]\d{0,2})(?:\.\d{1,6})?$/.test(s))throw Error('Invalid amount (up to 6 decimals)');
  const [a,b='']=s.split('.'),micro=BigInt(a)*1000000n+BigInt((b+'000000').slice(0,6));
- if(micro<10000n||micro>950000n)throw Error('Allowed amount: 0.01–0.95 Test FLOP');
+ if(micro<10000n||micro>2000000n)throw Error('Allowed amount: 0.01–2 Test FLOP');
  return micro*1000000000000n;
 }
 export function cleanPrompt(p){
@@ -26,7 +26,7 @@ export function validateMiners(items){
   if(typeof m.miner!=='string'||!/^5[1-9A-HJ-NP-Za-km-z]{45,50}$/.test(m.miner))throw Error('Miner address invalid');
   if(typeof m.model!=='string'||!/^qwen\/qwen3-(1\.7b|4b|8b|14b)$/.test(m.model))throw Error('Model not allowlisted');
   const endpoint=httpsEndpoint(m.endpoint); const min=rawFlop(m.minFlop);
-  if(min>rawFlop('0.95'))throw Error('Miner minimum > 0.95 cap');
+  if(min>rawFlop(POLICY.spendCap))throw Error('Miner minimum exceeds spend cap');
   return Object.freeze({id:m.id,miner:m.miner,model:m.model,endpoint,minFlop:m.minFlop,label:String(m.label||m.id).slice(0,60)});
  });
 }
