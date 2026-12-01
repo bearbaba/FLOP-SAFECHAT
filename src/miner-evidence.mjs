@@ -15,7 +15,8 @@ export function settledMinerInBlock(block,records,miners,number,hash){
   const settled=events.find(e=>String(e.section)==='computeChannel'&&String(e.method)==='Settled'&&Array.from(e.data).some(v=>String(v).toLowerCase()===channelId));
   if(!settled)continue;
   // Event proves an account settled a channel, not that all its model/endpoints are identical.
-  for(const m of choices)hits.push({id:m.id,miner:m.miner,block:number,blockHash:hash,channelId,txHash:tx.hash.toHex()});
+  // Multiple offers from the same account are not proof of which endpoint served.
+  if(choices.length===1){const m=choices[0];hits.push({id:m.id,miner:m.miner,block:number,blockHash:hash,channelId,txHash:tx.hash.toHex()});}
  }
  return hits;
 }
