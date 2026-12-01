@@ -185,12 +185,12 @@ $('disconnect').onclick=async()=>{
   await refresh();note('Đã ngắt ví; lịch sử chat chỉ lưu trong RAM đã được xóa.');
  }catch(e){note('Không thể ngắt ví khi phiên còn hoạt động: '+e.message,true)}
 };
-function renderConversation(history,job,activeId){
- const key=JSON.stringify({activeId,history,stage:job?.stage,channelId:job?.channelId});
+function renderConversation(history,job,activeId,locked=false){
+ const key=JSON.stringify({activeId,history,stage:job?.stage,channelId:job?.channelId,locked});
  if(key===state.lastHistory)return;state.lastHistory=key;
  const container=$('conversation'),scroll=$('chatScroll');
  const nearBottom=scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<240;
- container.replaceChildren();$('welcome').hidden=history.length>0||!!job;
+ container.replaceChildren();$('welcome').hidden=history.length>0||!!job||locked;
  for(const entry of history){
   const user=entry.role==='user';
   const wrap=make('article','message '+(user?'user':'assistant'));
@@ -218,7 +218,9 @@ function renderConversation(history,job,activeId){
   'waiting-for-miner':'Đang chờ miner và xác minh kết quả…',
   settling:'Đang settlement, không gửi lại prompt…'
  })[job.stage]||'Đang xử lý phiên…');
- if(nearBottom||history.length===0)scroll.scrollTop=scroll.scrollHeight;
+ // Do not scroll an empty history to the bottom: an unresolved prior-session
+ // tracker is at the TOP of the chat, not below the welcome screen.
+ if(nearBottom&&history.length>0)scroll.scrollTop=scroll.scrollHeight;
 }
 async function send(){
  if(state.busySending)return;
@@ -294,10 +296,16 @@ function renderWalletConnection(s){
  }
 }
 function renderSessionTracker(s){
- const j=s.job,locked=!!s.locked,hasSession=!!j||locked;
- const panel=$('sessionTracker');panel.hidden=!hasSession;
- $('panelElapsed').textContent=j?.startedAt?moneyDuration(Date.now()-j.startedAt):'—';
+ const j=s.job,locked=!!s.locked,prior=s.journal||null,hasSession=!!j||locked;
+ const panel=$('sessionTracker'),wasVisible=!panel.hidden,startedAt=j?.startedAt??prior?.startedAt;
+ panel.hidden=!hasSession;
+ $('chatInterior').classList.toggle('session-visible',hasSession);
+ $('panelElapsed').textContent=startedAt?moneyDuration(Date.now()-startedAt):'—';
  if(!hasSession)return;
+ if(!wasVisible){
+  // An active/unresolved payment must be visible immediately, even after a restart.
+  $('chatScroll').scrollTop=0;
+ }
  const running=SESSION_ACTIVE.includes(j?.stage);
  const settled=j?.stage==='settled';
  const failed=j?.stage==='unresolved'||(!j&&locked);
@@ -329,19 +337,26 @@ function renderSessionTracker(s){
    el.append(mark,label);all.append(el);
   });
  }
- const elapsed=j?.startedAt?Math.max(0,Date.now()-j.startedAt):0;
- $('trackerElapsed').textContent=j?.startedAt?moneyDuration(elapsed):'—';
- $('trackerMiner').textContent=j?.miner?short(j.miner,7)+' · '+(j.model?.split('/').at(-1)||'—'):'—';
- $('trackerEscrow').textContent=j?.escrowFlop?j.escrowFlop+' Test FLOP':'—';
+ const elapsed=startedAt?Math.max(0,Date.now()-startedAt):0;
+ $('trackerElapsed').textContent=startedAt?moneyDuration(elapsed):'—';
+ const miner=j?.miner??prior?.miner;
+ $('trackerMiner').textContent=miner?short(miner,7)+(j?.model?' · '+j.model.split('/').at(-1):''):'—';
+ const escrow=j?.escrowFlop??prior?.amountFlop;
+ $('trackerEscrow').textContent=escrow?escrow+' Test FLOP':'—';
  let title='Đang chuẩn bị phiên',subtitle='Chưa có xác nhận thanh toán trên blockchain',alert='';
  if(s.pending){title='Chờ bạn ký trong SubWallet';subtitle='Xem từng yêu cầu chữ ký và xác nhận trong extension.'}
  else if(j?.stage==='opening'){title='Đang mở phiên thanh toán';subtitle='SDK đang chuẩn bị yêu cầu; chưa xác nhận channel on-chain.'}
  else if(j?.stage==='waiting-for-miner'){title='Đang chờ miner trả kết quả';subtitle='Đã có channel ID, nhưng chưa có receipt được xác minh hoặc settlement.'}
  else if(j?.stage==='settling'){title='Đang xử lý settlement';subtitle='SDK đã nhận kết quả có kiểm chứng; chưa xác nhận thanh toán xong.'}
  else if(settled){title=hasVoucher?'Đã quan sát Voucher tăng on-chain':'SDK đã trả kết quả settlement';subtitle=hasVoucher?'Voucher tăng +'+j.voucherDelta+'; kiểm tra trên Explorer.':'Voucher chưa được blockchain xác nhận tăng; kiểm tra Explorer.'}
- else if(failed){title='Phiên chưa xác định kết quả';subtitle='Không gửi lại hoặc mở channel mới cho tới khi đối chiếu on-chain.'}
+ else if(failed){
+  title='Phiên trước chưa xác định kết quả';
+  subtitle=channelReady
+   ?'Có channel ID trong nhật ký local. Hãy đối chiếu trạng thái thực tế trên FLOPScan.'
+   :'Không có channel ID đã lưu. Không đủ bằng chứng để khẳng định phiên đã thanh toán hay thất bại.';
+ }
  if(s.pending)alert='Đang chờ chữ ký. Không đóng cửa sổ, không gửi lại prompt; chỉ ký nếu đúng ví và mạng FLOP Testnet.';
- else if(failed)alert='Trạng thái thanh toán chưa rõ. Hãy đối chiếu channel/settlement trên Explorer. Không tự động thanh toán lại.';
+ else if(failed)alert='Ứng dụng đã khôi phục một nhật ký phiên chưa được xác minh. Chưa có bằng chứng Voucher tăng. Đừng gửi lại prompt, xóa journal hoặc ký khoản khác trước khi kiểm tra on-chain.';
  else if(running&&elapsed>20*60*1000)alert='Đã chờ trên 20 phút. Điều này không chứng minh phiên thất bại; hãy kiểm tra Explorer. Đừng gửi lại hoặc tự xóa khóa phiên.';
  else if(running)alert='Phiên đang chạy. Không gửi lại prompt hoặc đóng terminal cho đến khi có kết quả xác minh.';
  $('trackerTitle').textContent=title;$('trackerSubtitle').textContent=subtitle;
@@ -363,8 +378,8 @@ function renderState(s){
   state.miners.length+' candidate miners from '+(mInfo?.source||'independent directory')+'. Not official. Verify the miner, model and signing details.');
  showMinerOptions(state.miners);
  renderChats(s.chats||[],s.activeChatId);
- renderConversation(s.history||[],s.job,s.activeChatId);
  renderSessionTracker(s);
+ renderConversation(s.history||[],s.job,s.activeChatId,!!s.locked);
  const job=s.job;
  const stages={starting:'Preparing session',opening:'Opening payment channel','waiting-for-miner':'Waiting for miner',settling:'Settling session',settled:'Settlement reported',unresolved:'Session unresolved'};
  setText('session',s.pending?'Awaiting SubWallet signature':job?(stages[job.stage]||job.stage)+(job.error?' · '+job.error:''):s.locked?'Unresolved session from previous run':'No active session');
