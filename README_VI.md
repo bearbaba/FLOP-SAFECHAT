@@ -46,6 +46,7 @@ Giao diện dạng 3 khu vực theo phong cách chat hiện đại: **sidebar t�
 - Trên ứng dụng local, nhấp **Connect Wallet** ở góc trên. Đây là nút kết nối SubWallet thật, không chỉ mở bảng ví.
 - Mở khóa extension và chấp thuận quyền truy cập cho địa chỉ `http://127.0.0.1:8789/`. Nếu chỉ chia sẻ **một tài khoản Substrate/SS58**, ứng dụng sẽ tự kết nối. Nếu có nhiều tài khoản, chọn tài khoản Testnet rồi nhấn **Connect selected**.
 - Nếu không thấy popup: mở SubWallet → **Settings → Manage website access**, kiểm tra quyền của địa chỉ local; tải lại trang. Bạn cũng có thể thử `http://localhost:8789/`. Không dùng tài khoản EVM-only cho mạng FLOP Testnet.
+- Nếu màn hình bị kẹt ở **Waiting for SubWallet permission**, SafeChat sẽ trả lại quyền bấm sau **15 giây** và hiện **Retry connection**. Mở extension để chấp thuận/từ chối yêu cầu đang chờ trước khi thử lại; app không tự tạo thêm yêu cầu đồng thời. Không cần nhập seed hay key.
 - Các thông báo hướng dẫn tương tác, lỗi chat và yêu cầu ký dùng **tiếng Việt**; bốn câu hỏi **gợi ý để chat dùng tiếng Anh**. Bảng **Wallet / Agent Voucher và trạng thái của bảng ví dùng tiếng Anh**.
 - Không nhập seed phrase hoặc private key. Việc **Disconnect** trong SafeChat ngắt kết nối và xóa hội thoại local; để thu hồi quyền website trong extension, vào **Manage website access** của SubWallet.
 
