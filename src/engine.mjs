@@ -108,7 +108,7 @@ export function createEngine({sdk,api,decodeAddress,encodeAddress,miners,discove
    try{
     job.stage='opening';
     const res=await sdk.runDirectSession({api,signer:{address:account,signer},miner:m.miner,endpoint:m.endpoint,model:m.model,
-      chat:{version:'flop.chat-turn.v2',model:m.model,messages:[{role:'system',content:'Answer clearly, accurately and safely.'},...history.slice(-10),{role:'user',content}]},
+      chat:{version:'flop.chat-turn.v2',model:m.model,messages:[{role:'system',content:'Answer clearly, accurately and safely.'},...history.slice(-10).map(({role,content})=>({role,content})),{role:'user',content}]},
       maxTokens:POLICY.maxTokens,maxDurationSeconds:POLICY.maxDurationSeconds,maxFlop:escrow,via:'force',indexerUrl:POLICY.indexer,
       onPrepared:async intent=>{job.channelId=typeof intent.channelId==='string'?intent.channelId:('0x'+Buffer.from(intent.channelId).toString('hex'));job.stage='waiting-for-miner';saveJournal({...journal,channelId:job.channelId})},
       onVerified:async receipt=>{job.stage='settling';try{const raw=new TextDecoder().decode(receipt.output),data=JSON.parse(raw.slice(raw.indexOf('{')));job.reply=String(data?.content??data?.message?.content??'').slice(0,12000)}catch{job.reply='Output verified; consult receipt for details.'}}
