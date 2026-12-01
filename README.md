@@ -16,13 +16,15 @@ Independent local-first FLOP Testnet inference client under the bearbaba GitHub 
 
 ## Run (Windows PowerShell)
 
-Install Node.js 22+ and Git for Windows. Clone the **develop** branch:
+Install Node.js 22+ and Git for Windows. Clone the **main** branch:
 
-    git clone --branch develop https://github.com/bearbaba/FLOP-SAFECHAT.git
+    git clone --branch main https://github.com/bearbaba/FLOP-SAFECHAT.git
     cd FLOP-SAFECHAT
     npm.cmd ci --ignore-scripts
     npm.cmd test
     npm.cmd start
+
+Git Bash / macOS / Linux: use `npm` instead of `npm.cmd`. Existing installations: `git pull --ff-only origin main`, then `npm ci --ignore-scripts` and `npm test`. Do not restart during an unresolved payment merely to update the interface; preserve the journal.
 
 Then open http://127.0.0.1:8789/ in Chrome with SubWallet, using a separate Testnet-only account. Do not use a wallet containing real funds.
 
