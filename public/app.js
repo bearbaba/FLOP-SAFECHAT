@@ -2,7 +2,7 @@ import {connectToInjectedSubWallet} from './wallet-adapter.mjs';
 (()=>{'use strict';
 const $=id=>document.getElementById(id);
 const token=document.querySelector('meta[name="safechat-token"]')?.content;
-const state={wallet:null,ext:null,minerId:'',miners:[],activeChatId:null,signingId:null,busySigning:false,busySending:false,busyRefresh:false,lastChats:'',lastHistory:'',lastJob:'',mobilePanel:null,busyWallet:false,busyChat:false,recommended:null,scanningMiner:false,autoScanStarted:false,lastScanAt:0,locked:false,busyRecovery:false};
+const state={wallet:null,ext:null,minerId:'',miners:[],activeChatId:null,signingId:null,busySigning:false,busySending:false,busyRefresh:false,lastChats:'',lastHistory:'',lastJob:'',mobilePanel:null,busyWallet:false,busyChat:false,recommended:null,scanningMiner:false,autoScanStarted:false,lastScanAt:0,locked:false,busyRecovery:false,manualMiner:false,missingMiner:false,timerStart:null,timerEnd:null,sessionRunning:false};
 const short=(v,n=6)=>v&&v.length>n*2?v.slice(0,n)+'…'+v.slice(-n):v||'—';
 const stamp=n=>n?new Date(n).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}):'';
 function note(text,error=false){$('notice').textContent=text;$('notice').classList.toggle('error',error)}
@@ -55,26 +55,48 @@ document.querySelectorAll('[data-prompt]').forEach(btn=>btn.addEventListener('cl
  $('prompt').value=btn.dataset.prompt||'';$('prompt').focus();
 }));
 function showMinerOptions(miners){
- const m=miners.find(x=>x.id===state.recommended?.id&&x.miner===state.recommended?.miner);
- state.minerId=m?.id||'';
- const label=$('autoMinerLabel');
- setText('autoMinerLabel',m?'Auto miner · '+m.model.split('/').at(-1):state.scanningMiner?'Auto miner · Đang tìm':'Auto miner · Chưa sẵn sàng');
- label.title=m?m.miner+' · '+m.endpoint+' · settlement block '+state.recommended.block+' · tối thiểu '+m.minFlop+' FLOP':'Chỉ chọn miner account có bằng chứng settlement gần đây; không bảo đảm lần tiếp theo.';
- setText('modelBadge',m?m.model.split('/').at(-1):'Auto miner');
- $('refreshMiners').hidden=!!m||state.scanningMiner||state.locked;
+ const select=$('miner');
+ const desired=state.minerId;
+ const key=miners.map(m=>m.id+':'+m.minFlop).join('|')+'|'+(state.recommended?.id||'');
+ if(select.dataset.optionsKey!==key){
+  select.dataset.optionsKey=key;
+  select.replaceChildren();
+  const empty=make('option','','Chọn miner');empty.value='';select.append(empty);
+  for(const m of miners){
+   const host=new URL(m.endpoint).hostname.split('.')[0];
+   const opt=make('option','',host+' · '+m.model.split('/').at(-1)+' · '+m.minFlop+' FLOP'+(state.recommended?.id===m.id?' ★':''));
+   opt.value=m.id;opt.title=m.miner+' · '+m.endpoint;select.append(opt);
+  }
+  if(desired&&!miners.some(m=>m.id===desired)){state.missingMiner=true;state.minerId='';}
+  if(!state.minerId&&!state.manualMiner&&!state.missingMiner)state.minerId=miners.find(m=>m.id===state.recommended?.id)?.id||miners[0]?.id||'';
+  select.value=state.minerId;
+ }
+ const m=miners.find(x=>x.id===state.minerId);
+ setText('modelBadge',m?m.model.split('/').at(-1):'Chọn miner');
+ select.title=m?m.miner+' · '+m.endpoint:'Chọn miner trong danh bạ cộng đồng';
 }
+$('miner').onchange=e=>{
+ state.manualMiner=true;state.missingMiner=false;state.minerId=e.target.value;
+ const m=state.miners.find(x=>x.id===state.minerId);
+ if(m){setText('modelBadge',m.model.split('/').at(-1));note('Miner '+new URL(m.endpoint).hostname+' · tối thiểu '+m.minFlop+' FLOP.');}
+ void refresh();
+};
 async function scanMiner(){
- if(state.scanningMiner||state.busySending||state.busySigning)return;
+ if(state.scanningMiner||state.busySending||state.busySigning||state.locked)return;
  state.scanningMiner=true;state.lastScanAt=Date.now();
- $('send').disabled=true;showMinerOptions(state.miners);
  try{
   const result=await api('/api/miners/recommend',{});
   state.recommended=result.recommended||null;
-  setText('minerEvidence',state.recommended?'Settlement block '+state.recommended.block:result.timedOut?'RPC chậm; hết thời hạn quét. Không tự chọn ngẫu nhiên':'Không tự chọn ngẫu nhiên');
- }catch(e){state.recommended=null;setText('minerEvidence','Không xác minh được settlement: '+e.message)}
- finally{state.scanningMiner=false;showMinerOptions(state.miners);await refresh()}
+  setText('minerEvidence',state.recommended?'Settlement block '+state.recommended.block:'Không có bằng chứng settlement gần đây');
+ }catch{state.recommended=null}
+ finally{state.scanningMiner=false;showMinerOptions(state.miners)}
 }
-$('refreshMiners').onclick=scanMiner;
+$('refreshMiners').onclick=async()=>{
+ const button=$('refreshMiners');button.disabled=true;
+ try{const r=await api('/api/miners/refresh',{});state.miners=r.miners||[];showMinerOptions(state.miners);note(state.missingMiner?'Miner cũ không còn trong danh sách. Chọn miner khác.':'Đã cập nhật miner.');}
+ catch(e){note('Không cập nhật được miner: '+e.message,true)}
+ finally{button.disabled=false;await refresh()}
+};
 async function chatAction(path,body,onSuccess){
  if(state.busyChat||state.busySending||state.busySigning)return;
  state.busyChat=true;
@@ -230,15 +252,15 @@ function renderConversation(history,job,activeId,locked=false){
 }
 async function send(){
  if(state.busySending||$('send').disabled)return;
- if(state.busyChat||state.scanningMiner)return;
- const prompt=$('prompt').value.trim(),minerId=state.minerId,flop='0.95';
+ if(state.busyChat)return;
+ const prompt=$('prompt').value.trim(),minerId=state.minerId,flop=$('amount').value.trim();
  try{
   if(!state.wallet)throw Error('Hãy kết nối một ví SubWallet Testnet riêng trước khi gửi.');
   if(!prompt)throw Error('Hãy nhập nội dung câu hỏi.');
   if(prompt.length>1000)throw Error('Tối đa 1.000 ký tự mỗi prompt.');
   const miner=state.miners.find(m=>m.id===minerId);
   if(!miner)throw Error('Không có miner phù hợp hiện tại. Kiểm tra trạng thái danh bạ.');
-  if(!/^(0|[1-9]\d{0,2})(?:\.\d{1,6})?$/.test(flop)||Number(flop)<.01||Number(flop)>.95)throw Error('Escrow phải nằm trong 0,01–0,95 Test FLOP.');
+  if(!/^(0|[1-9]\d{0,2})(?:\.\d{1,6})?$/.test(flop)||Number(flop)<.01||Number(flop)>2)throw Error('Escrow phải nằm trong 0,01–2 Test FLOP.');
   if(Number(flop)<Number(miner.minFlop))throw Error('Escrow nhỏ hơn mức tối thiểu miner công bố: '+miner.minFlop+' FLOP.');
   const text=['Bạn sẽ mở một phiên inference THẬT trên Testnet.','Miner: '+miner.miner,'Model: '+miner.model,'Endpoint: '+miner.endpoint,'Escrow tối đa: '+flop+' Test FLOP','Miner có thể đọc prompt. Mỗi lần gửi tốn phí riêng.','Tiếp tục và duyệt chữ ký trong SubWallet?'].join('\n');
   if(!confirm(text))return;
@@ -284,9 +306,7 @@ const TRACKER_STEPS=[
 ];
 function moneyDuration(ms){
  const seconds=Math.max(0,Math.floor(ms/1000));
- const mm=String(Math.floor(seconds/60)).padStart(2,'0');
- const ss=String(seconds%60).padStart(2,'0');
- return mm+':'+ss;
+ return seconds+'s';
 }
 function renderWalletConnection(s){
  const connected=!!s.wallet;
@@ -317,7 +337,7 @@ $('recoverChannel').onclick=async()=>{
   }
   button.textContent='Đang xử lý…';
   const result=await api('/api/recovery/submit',{channelId:check.channelId,kind:check.kind});
-  state.autoScanStarted=false;
+  state.autoScanStarted=false;state.recommended=null;state.minerId='';state.manualMiner=false;state.missingMiner=false;$('miner').dataset.optionsKey='';
   note(result.kind==='refunded'?'Đã xác minh hoàn escrow và đóng channel. Có thể chat mới.':'Channel đã đóng finalized. Đã mở khóa chat; kiểm tra kết quả thanh toán trên Explorer.');
  }catch(e){note('Chưa xử lý được phiên: '+e.message,true)}
  finally{state.busyRecovery=false;button.disabled=false;button.textContent='Xử lý phiên cũ';await refresh()}
@@ -330,7 +350,8 @@ function renderSessionTracker(s){
  recoveryButton.hidden=!locked||SESSION_ACTIVE.includes(j?.stage)||!validChannel(prior?.channelId);
  recoveryButton.disabled=state.busyRecovery||!!s.recovering||!!s.pending;
  $('chatInterior').classList.toggle('session-visible',hasSession);
- $('panelElapsed').textContent=startedAt?moneyDuration(Date.now()-startedAt):'—';
+ state.timerStart=startedAt||null;state.timerEnd=(j?.stage==='settled'||j?.stage==='unresolved')?(j?.stageUpdatedAt||Date.now()):null;
+ $('panelElapsed').textContent=startedAt?moneyDuration((state.timerEnd||Date.now())-startedAt):'—';
  if(!hasSession)return;
  if(!wasVisible){
   // An active/unresolved payment must be visible immediately, even after a restart.
@@ -367,7 +388,7 @@ function renderSessionTracker(s){
    el.append(mark,label);all.append(el);
   });
  }
- const elapsed=startedAt?Math.max(0,Date.now()-startedAt):0;
+ const elapsed=startedAt?Math.max(0,(state.timerEnd||Date.now())-startedAt):0;
  $('trackerElapsed').textContent=startedAt?moneyDuration(elapsed):'—';
  const miner=j?.miner??prior?.miner;
  $('trackerMiner').textContent=miner?short(miner,7)+(j?.model?' · '+j.model.split('/').at(-1):''):'—';
@@ -437,14 +458,16 @@ function renderState(s){
    :s.error||!s.block?'RPC chưa sẵn sàng · Chưa thể gửi.'
    :!s.wallet?'Kết nối SubWallet Testnet để tiếp tục.'
    :s.minerDirectory?.error||!state.miners.length?'Chưa có miner khả dụng.'
-   :state.scanningMiner?'Đang tìm miner…':!state.minerId?'Chưa tìm thấy miner có settlement gần đây · Có thể nhấn ↻ để thử lại.':'Sẵn sàng · Mỗi tin nhắn cần ký trong SubWallet.';
- const ready=!s.locked&&!running&&!s.error&&!!s.block&&!!s.wallet&&!s.minerDirectory?.error&&state.miners.length>0&&!!state.minerId&&!state.scanningMiner;
+   :!state.minerId?'Chọn miner để gửi.':'Sẵn sàng · Mỗi tin nhắn cần ký trong SubWallet.';
+ const ready=!s.locked&&!running&&!s.error&&!!s.block&&!!s.wallet&&!s.minerDirectory?.error&&state.miners.length>0&&!!state.minerId;
  $('send').disabled=!ready;
  $('prompt').disabled=!!s.locked||running;
+ $('miner').disabled=running||!!s.locked;
+ $('amount').disabled=running||!!s.locked;
  $('sendReadiness').hidden=!!s.locked;
  $('sendReadiness').dataset.ready=String(ready);
  setText('sendReadiness',reason);
- if(!running&&!s.error&&state.miners.length&&!state.scanningMiner&&(!state.autoScanStarted||(!state.minerId&&Date.now()-state.lastScanAt>=45000&&!s.locked))){state.autoScanStarted=true;void scanMiner()}
+ if(!running&&!s.locked&&!s.error&&state.miners.length&&!state.scanningMiner&&!state.autoScanStarted){state.autoScanStarted=true;void scanMiner()}
 }
 let refreshTail=Promise.resolve();
 function refresh(){
@@ -459,4 +482,5 @@ async function readState(){
 }
 window.addEventListener('resize',()=>{if(!window.matchMedia('(max-width:1180px)').matches)closePanels()});
 refresh();setInterval(()=>{if(!state.busyRefresh&&!state.busyChat)refresh()},2500);
+setInterval(()=>{if(state.timerStart&&!state.timerEnd){const label=moneyDuration(Date.now()-state.timerStart);setText('trackerElapsed',label);setText('panelElapsed',label)}},1000);
 })();
