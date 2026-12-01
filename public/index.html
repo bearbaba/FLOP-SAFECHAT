@@ -128,6 +128,33 @@ textarea#prompt::placeholder{color:#8e9eb1}
 .status-text{font-size:11px;color:#60718b;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
 .warning-text{font-size:11px;color:#91572b;line-height:1.7;background:#fff9ee;border:1px solid #f3dfbd;padding:10px 12px;border-radius:10px}
 .mono-link{display:block;word-break:break-all;color:#3966a2;font-size:11px;margin-top:9px}
+.wallet-connection-state{display:inline-flex;align-items:center;gap:7px;color:#33742c;background:#ebf7e5;border:1px solid #c8e9b8;border-radius:8px;padding:6px 9px;font-size:11px;font-weight:800;margin-top:9px}
+.wallet-connection-state::before{content:"";height:7px;width:7px;border-radius:50%;background:#6abf35}
+.connected-account-note{border:1px solid #e5eddc;background:#f6fbef;color:#40582e;border-radius:10px;padding:10px 12px;font-size:11px;line-height:1.6}
+.session-tracker{margin:18px auto 20px;max-width:760px;background:#fff;border:1px solid #dce5ee;border-radius:18px;padding:19px 22px;box-shadow:0 8px 28px #10274c0b}
+.session-tracker[data-state="success"]{border-color:#cce9c0}
+.session-tracker[data-state="warning"]{border-color:#e9d4ad}
+.session-tracker-header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px}
+.session-tracker-title{margin:0;color:#15253e;font-size:15px;font-weight:820}
+.session-tracker-sub{margin:4px 0 0;color:#71829a;font-size:11px;line-height:1.6}
+.session-time{background:#eef3f8;border-radius:9px;padding:7px 10px;color:#41546d;font:750 12px ui-monospace,Consolas,monospace;white-space:nowrap;font-variant-numeric:tabular-nums}
+.session-steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;list-style:none;padding:0;margin:0 0 15px}
+.session-step{min-width:0;display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;position:relative;color:#8390a2;font-size:10px;font-weight:690}
+.session-step:not(:last-child)::after{content:"";position:absolute;height:2px;left:calc(50% + 14px);right:calc(-50% + 15px);top:12px;background:#e3eaf1}
+.session-step-mark{width:24px;height:24px;flex:none;display:grid;place-items:center;border:1px solid #dfe7f0;border-radius:50%;background:#f8fafd;color:#8a99ad;font-size:11px;z-index:1}
+.session-step.done .session-step-mark{background:#dff1c9;border-color:#b8d996;color:#345d2d}
+.session-step.done::after{background:#a6d66b}
+.session-step.current .session-step-mark{background:#142540;border-color:#142540;color:#daff82;box-shadow:0 0 0 4px #b9ed5730}
+.session-step.current{color:#152742}
+.session-step.alert .session-step-mark{background:#fbece0;border-color:#ecc4a0;color:#a25b29}
+.session-step-label{display:block;line-height:1.35}
+.session-meta{display:grid;grid-template-columns:1fr 1fr;gap:8px;border-top:1px solid #e8edf4;padding-top:12px;color:#61738a;font-size:11px}
+.session-meta div{min-width:0;overflow-wrap:anywhere}
+.session-meta strong{display:block;margin-top:3px;color:#26364d;font-weight:740;font-size:11px}
+.session-alert{font-size:11px;line-height:1.65;background:#fff8ed;border:1px solid #efdcb6;border-radius:9px;padding:10px 12px;color:#85551f;margin:12px 0 0}
+.session-links{display:flex;gap:10px;flex-wrap:wrap;margin-top:11px;font-size:11px;font-weight:760;color:#315f9d}
+.session-links a{padding:6px 9px;border:1px solid #d9e8f7;border-radius:8px;background:#f4f9ff}
+@media(max-width:750px){.session-tracker{padding:15px;margin:10px 0}.session-step{font-size:9px}.session-meta{grid-template-columns:1fr}.session-tracker-header{gap:6px}}
 .signature-backdrop{position:fixed;inset:0;background:#09162acb;backdrop-filter:blur(5px);display:grid;place-items:center;z-index:40;padding:18px}
 .signature-card{background:white;max-width:530px;width:100%;border-radius:18px;padding:24px;box-shadow:0 28px 80px #0005}
 .signature-card h2{font-size:20px;letter-spacing:-.5px;margin:0 0 11px}
@@ -159,7 +186,15 @@ textarea#prompt::placeholder{color:#8e9eb1}
     <header class="topbar"><div class="toolbar-left"><button class="menu-btn" id="sidebarToggle" aria-label="Mở danh sách hội thoại">☰</button><div class="page-title">Trò chuyện AI an toàn</div><div class="bar-divider"></div><span class="network-chip"><b></b> FLOP Testnet</span></div><div class="toolbar-right"><span class="model-pill" id="modelBadge">Chọn miner ↓</span><button class="wallet-toggle" id="walletToggle" aria-label="Mở bảng ví"><span class="wallet-mini"></span><span class="wallet-name" id="headerWallet">Connect wallet</span><span aria-hidden="true">⌄</span></button></div></header>
     <div class="chat-view" id="chatScroll"><div class="chat-interior">
       <div class="welcome" id="welcome"><div class="welcome-symbol" aria-hidden="true">↗</div><h1>Hôm nay bạn muốn tìm hiểu điều gì?</h1><p>Chat với miner trên FLOP Testnet. Mỗi tin nhắn là một phiên inference riêng, ký trong SubWallet và có thể tạo Agent Voucher khi settlement hợp lệ.</p><div class="suggestion-row"><button class="suggestion" data-prompt="Explain how FLOP Network works in three simple sentences.">✦ How does FLOP Network work?</button><button class="suggestion" data-prompt="Give me a practical checklist for safe escrow payments and SubWallet signing on the FLOP Testnet.">✧ Safe escrow and wallet signing</button><button class="suggestion" data-prompt="How are Agent Vouchers earned and recorded on the FLOP Testnet?">◇ How do Agent Vouchers work?</button><button class="suggestion" data-prompt="Show me how to verify a FLOP miner and an on-chain settlement receipt step by step.">↗ Verify a miner and receipt</button></div></div>
-      <div class="messages" id="conversation" role="log" aria-live="polite" aria-label="Nội dung hội thoại"></div><div class="live-bar" id="liveMessage" hidden><span class="live-indicator"></span><span id="liveText">Đang chờ phiên thanh toán…</span></div>
+      <div class="messages" id="conversation" role="log" aria-live="polite" aria-label="Nội dung hội thoại"></div>
+      <section class="session-tracker" id="sessionTracker" hidden aria-label="Theo dõi tiến trình phiên">
+        <div class="session-tracker-header"><div><h2 class="session-tracker-title" id="trackerTitle">Tiến trình phiên</h2><p class="session-tracker-sub" id="trackerSubtitle">Dữ liệu từ SafeChat local và FLOP Testnet</p></div><span class="session-time" id="trackerElapsed">00:00</span></div>
+        <ol class="session-steps" id="trackerSteps" aria-label="Các giai đoạn xử lý phiên"></ol>
+        <div class="session-meta"><div>Miner / Model<strong id="trackerMiner">—</strong></div><div>Escrow tối đa<strong id="trackerEscrow">—</strong></div></div>
+        <p class="session-alert" id="trackerAlert" hidden></p>
+        <div class="session-links"><a id="trackerExplorer" target="_blank" rel="noopener noreferrer" hidden>Xem payment channel trên Explorer ↗</a></div>
+      </section>
+      <div class="live-bar" id="liveMessage" hidden><span class="live-indicator"></span><span id="liveText">Đang chờ phiên thanh toán…</span></div>
     </div></div>
     <div class="composer-wrap"><div class="composer"><label for="prompt" class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden">Nội dung gửi miner</label><textarea id="prompt" maxlength="1000" placeholder="Ask anything about FLOP Network or safe inference…" rows="2"></textarea><div class="composer-footer"><div class="composer-options"><select id="miner" class="select-inline" aria-label="Chọn miner"><option value="">Đang tìm miner…</option></select><button id="refreshMiners" type="button" class="miner-refresh" aria-label="Làm mới danh sách miner" title="Làm mới miner trước khi gửi">↻</button><label class="escrow-control" for="amount"><span>Escrow</span><input id="amount" inputmode="decimal" value="0.95" aria-label="Giới hạn chi tiêu Test FLOP"><span>FLOP</span></label></div><button class="send-btn" id="send" aria-label="Gửi prompt" title="Ký từng phiên trong SubWallet">➤</button></div></div><p class="composer-note" id="notice" role="status">Mỗi tin nhắn có phí Test FLOP riêng · Không gửi dữ liệu nhạy cảm · Chưa được kiểm toán độc lập</p></div>
   </section>
@@ -168,9 +203,24 @@ textarea#prompt::placeholder{color:#8e9eb1}
       <div class="panel-header"><div style="display:flex;gap:10px;align-items:center"><div class="wallet-logo">◈</div><div><div class="panel-title">My Wallet</div><div class="panel-sub">SubWallet extension · Testnet</div></div></div><button class="menu-btn" id="closeWallet" aria-label="Đóng bảng ví" style="display:block">×</button></div>
       <div class="big-voucher"><span id="voucherBalance">—</span> <small>Agent Voucher</small></div><p class="text-muted">Live on-chain Agent Voucher balance. Not an app-created reward or a Mainnet token guarantee.</p>
       <div class="stat-line"><span>Balance</span><strong id="balance">— FLOP</strong></div><div class="stat-line"><span>Address</span><strong id="wallet" class="wallet-address">Not connected</strong></div>
-      <div class="wallet-controls"><button class="panel-action" id="loadWallet">Connect SubWallet</button><label for="accounts" style="font-size:11px;color:#60718b">Select Substrate account</label><select id="accounts" aria-label="Select SubWallet account"><option value="">No account connected</option></select><div class="wallet-two"><button class="panel-action secondary" id="connect">Connect selected</button><button class="panel-action secondary" id="disconnect">Disconnect</button></div><p class="text-muted" id="walletStatus" role="status">1. Unlock SubWallet. 2. Click Connect SubWallet. 3. Approve this local site. 4. Select your Testnet account.</p><button class="panel-action secondary" id="retryWallet" hidden>↻ Retry connection</button><p class="text-muted" id="walletHelp" hidden>SubWallet has not replied. Check the extension icon in Chrome and any pending permission popup. The app will unlock its Connect button automatically after 15 seconds.</p><p class="text-muted" style="margin-top:0">Having trouble? Unlock SubWallet and allow access in Settings → Manage website access. You can also <a style="color:#386fa8;text-decoration:underline" href="http://localhost:8789/">try the localhost address</a>. Never enter a recovery phrase here.</p><a class="panel-action" href="https://faucet.flop.network/" target="_blank" rel="noopener noreferrer">Get test FLOP ↗</a></div>
+      <div class="wallet-connection-state" id="walletConnectedBadge" hidden>Connected · FLOP Testnet</div>
+      <div id="walletDisconnectedControls" class="wallet-controls">
+        <button class="panel-action" id="loadWallet">Connect SubWallet</button>
+        <label for="accounts" style="font-size:11px;color:#60718b">Select Substrate account</label>
+        <select id="accounts" aria-label="Select SubWallet account"><option value="">No account connected</option></select>
+        <button class="panel-action secondary" id="connect">Connect selected</button>
+        <p class="text-muted" id="walletStatus" role="status">Unlock SubWallet, approve access, then select your Testnet account.</p>
+        <button class="panel-action secondary" id="retryWallet" hidden>↻ Retry connection</button>
+        <p class="text-muted" id="walletHelp" hidden>SubWallet has not replied. Check the extension popup and try again.</p>
+        <p class="text-muted">Having trouble? Check SubWallet Settings → Manage website access. <a style="color:#386fa8;text-decoration:underline" href="http://localhost:8789/">Try localhost</a>. Never enter a recovery phrase.</p>
+      </div>
+      <div class="wallet-controls" id="walletConnectedControls" hidden>
+        <p class="connected-account-note" id="walletConnectedNote">Local wallet account connected. Every transaction still requires SubWallet approval.</p>
+        <button class="panel-action secondary" id="disconnect">Disconnect Wallet</button>
+      </div>
+      <div class="wallet-controls"><a class="panel-action" href="https://faucet.flop.network/" target="_blank" rel="noopener noreferrer">Get test FLOP ↗</a></div>
     </div>
-    <div class="panel-card"><div class="info-head">Inference status</div><p class="status-text" id="session">No active session</p><p class="status-text" id="voucherStatus">Voucher increases are verified on-chain after settlement.</p><a id="receipt" class="mono-link" hidden target="_blank" rel="noopener noreferrer">View settlement receipt ↗</a><p id="blocker" class="warning-text" hidden></p></div>
+    <div class="panel-card"><div class="panel-header"><div class="info-head">Session Activity</div><span class="session-time" id="panelElapsed">—</span></div><p class="status-text" id="session">No active session</p><p class="status-text" id="voucherStatus">Voucher increases are verified on-chain after settlement.</p><a id="receipt" class="mono-link" hidden target="_blank" rel="noopener noreferrer">View payment channel ↗</a><p id="blocker" class="warning-text" hidden></p></div>
     <div class="panel-card"><div class="info-head">Network & Miner</div><p id="minerInfo" class="status-text">Miners are listed by an independent directory, not FLOP Labs. Verify each transaction.</p><div class="stat-line"><span>Block</span><strong id="block">—</strong></div><div class="stat-line"><span>Network</span><strong>FLOP Testnet</strong></div></div>
     <p class="text-muted" style="padding:0 6px;font-size:10px">Use a separate Testnet-only account. Never enter your seed phrase or private key. Miners can read prompts; Testnet Vouchers are not guaranteed Mainnet rewards.</p>
   </aside>
