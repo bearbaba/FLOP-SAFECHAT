@@ -54,31 +54,40 @@ window.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('signBox').hidden)c
 document.querySelectorAll('[data-prompt]').forEach(btn=>btn.addEventListener('click',()=>{
  $('prompt').value=btn.dataset.prompt||'';$('prompt').focus();
 }));
+const CHAT_MODELS=['qwen/qwen3-14b','qwen/qwen3-8b'];
+function pickModelMiner(model,miners){
+ const offers=miners.filter(m=>m.model===model);
+ return offers.find(m=>m.id===state.recommended?.id&&m.miner===state.recommended?.miner)||offers.slice().sort((a,b)=>Number(a.minFlop)-Number(b.minFlop)||a.id.localeCompare(b.id))[0]||null;
+}
 function showMinerOptions(miners){
  const select=$('miner');
- const desired=state.minerId;
- const key=miners.map(m=>m.id+':'+m.minFlop).join('|')+'|'+(state.recommended?.id||'');
- if(select.dataset.optionsKey!==key){
-  select.dataset.optionsKey=key;
-  select.replaceChildren();
-  const empty=make('option','','Chọn miner');empty.value='';select.append(empty);
-  for(const m of miners){
-   const host=new URL(m.endpoint).hostname.split('.')[0];
-   const opt=make('option','',host+' · '+m.model.split('/').at(-1)+' · '+m.minFlop+' FLOP'+(state.recommended?.id===m.id?' ★':''));
-   opt.value=m.id;opt.title=m.miner+' · '+m.endpoint;select.append(opt);
-  }
-  if(desired&&!miners.some(m=>m.id===desired)){state.missingMiner=true;state.minerId='';}
-  if(!state.minerId&&!state.manualMiner&&!state.missingMiner)state.minerId=miners.find(m=>m.id===state.recommended?.id)?.id||miners[0]?.id||'';
-  select.value=state.minerId;
+ let m=miners.find(x=>x.id===state.minerId&&CHAT_MODELS.includes(x.model));
+ if(state.minerId&&!m){state.missingMiner=true;state.minerId='';}
+ if(!m&&!state.manualMiner&&!state.missingMiner){
+  m=pickModelMiner('qwen/qwen3-8b',miners)||pickModelMiner('qwen/qwen3-14b',miners);
+  state.minerId=m?.id||'';
  }
- const m=miners.find(x=>x.id===state.minerId);
- setText('modelBadge',m?m.model.split('/').at(-1):'Chọn miner');
- select.title=m?m.miner+' · '+m.endpoint:'Chọn miner trong danh bạ cộng đồng';
+ const key=CHAT_MODELS.map(model=>model+':'+miners.some(x=>x.model===model)).join('|');
+ if(select.dataset.optionsKey!==key){
+  select.dataset.optionsKey=key;select.replaceChildren();
+  const empty=make('option','','Chọn model');empty.value='';empty.hidden=true;select.append(empty);
+  for(const model of CHAT_MODELS){
+   const option=make('option','',model.split('/').at(-1));
+   option.value=model;option.disabled=!miners.some(x=>x.model===model);
+   option.title=option.disabled?'Chưa có miner phù hợp':'Có offer trong danh bạ';
+   select.append(option);
+  }
+ }
+ select.value=m?.model||'';
+ setText('modelBadge',m?m.model.split('/').at(-1):'Chọn model');
+ select.title=m?m.miner+' · '+m.endpoint+' · tối thiểu '+m.minFlop+' FLOP':'Chọn model có miner khả dụng';
 }
 $('miner').onchange=e=>{
- state.manualMiner=true;state.missingMiner=false;state.minerId=e.target.value;
- const m=state.miners.find(x=>x.id===state.minerId);
- if(m){setText('modelBadge',m.model.split('/').at(-1));note('Miner '+new URL(m.endpoint).hostname+' · tối thiểu '+m.minFlop+' FLOP.');}
+ state.manualMiner=true;state.missingMiner=false;
+ const m=pickModelMiner(e.target.value,state.miners);
+ state.minerId=m?.id||'';
+ showMinerOptions(state.miners);
+ if(m)note(m.model.split('/').at(-1)+' · tối thiểu '+m.minFlop+' FLOP.');
  void refresh();
 };
 async function scanMiner(){
@@ -93,7 +102,7 @@ async function scanMiner(){
 }
 $('refreshMiners').onclick=async()=>{
  const button=$('refreshMiners');button.disabled=true;
- try{const r=await api('/api/miners/refresh',{});state.miners=r.miners||[];showMinerOptions(state.miners);note(state.missingMiner?'Miner cũ không còn trong danh sách. Chọn miner khác.':'Đã cập nhật miner.');}
+ try{const r=await api('/api/miners/refresh',{});state.miners=r.miners||[];showMinerOptions(state.miners);note(state.missingMiner?'Miner cũ không còn khả dụng. Chọn lại model.':'Đã cập nhật miner.');}
  catch(e){note('Không cập nhật được miner: '+e.message,true)}
  finally{button.disabled=false;await refresh()}
 };
@@ -464,7 +473,7 @@ function renderState(s){
    :s.error||!s.block?'RPC chưa sẵn sàng · Chưa thể gửi.'
    :!s.wallet?'Kết nối SubWallet Testnet để tiếp tục.'
    :s.minerDirectory?.error||!state.miners.length?'Chưa có miner khả dụng.'
-   :!state.minerId?'Chọn miner để gửi.':'Sẵn sàng · Mỗi tin nhắn cần ký trong SubWallet.';
+   :!state.minerId?'Chọn model để gửi.':'Sẵn sàng · Mỗi tin nhắn cần ký trong SubWallet.';
  const ready=!s.locked&&!running&&!s.error&&!!s.block&&!!s.wallet&&!s.minerDirectory?.error&&state.miners.length>0&&!!state.minerId;
  $('send').disabled=!ready;
  $('prompt').disabled=!!s.locked||running;
