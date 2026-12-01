@@ -92,7 +92,7 @@ export function createEngine({sdk,api,decodeAddress,encodeAddress,miners,discove
   if(job?.stage==='unresolved'){thread().job=null;job=null}
   recoveryResult=result;
  }
- async function recoverChannel(){
+ async function recoverChannel({channelId,kind}={}){
   requireIdle();
   if(!journal||!wallet)throw Error('Connect the original wallet to recover this channel');
   recovering=true;
@@ -101,6 +101,7 @@ export function createEngine({sdk,api,decodeAddress,encodeAddress,miners,discove
   try{
    const check=await inspectRecovery(api,journal,wallet,normalize);
    if(!check.owner)throw Error('Original channel wallet required');
+   if(check.channelId!==channelId||check.kind!==kind)throw Error('Recovery status changed; check again before signing');
    if(check.kind==='closed'){
     archiveResolved({kind:'closed',channelId:check.channelId,block:check.block});
     return {ok:true,kind:'closed'};
