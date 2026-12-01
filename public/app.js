@@ -2,7 +2,7 @@ import {connectToInjectedSubWallet} from './wallet-adapter.mjs';
 (()=>{'use strict';
 const $=id=>document.getElementById(id);
 const token=document.querySelector('meta[name="safechat-token"]')?.content;
-const state={wallet:null,ext:null,minerId:'',miners:[],activeChatId:null,signingId:null,busySigning:false,busySending:false,busyRefresh:false,lastChats:'',lastHistory:'',lastJob:'',mobilePanel:null,busyWallet:false,busyChat:false,recommended:null,scanningMiner:false,autoScanStarted:false,lastScanAt:0,locked:false};
+const state={wallet:null,ext:null,minerId:'',miners:[],activeChatId:null,signingId:null,busySigning:false,busySending:false,busyRefresh:false,lastChats:'',lastHistory:'',lastJob:'',mobilePanel:null,busyWallet:false,busyChat:false,recommended:null,scanningMiner:false,autoScanStarted:false,lastScanAt:0,locked:false,busyRecovery:false};
 const short=(v,n=6)=>v&&v.length>n*2?v.slice(0,n)+'…'+v.slice(-n):v||'—';
 const stamp=n=>n?new Date(n).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}):'';
 function note(text,error=false){$('notice').textContent=text;$('notice').classList.toggle('error',error)}
@@ -301,10 +301,33 @@ function renderWalletConnection(s){
    :'Connected locally · '+short(s.wallet,8)+'. SubWallet approval is required for every new transaction.';
  }
 }
+$('recoverChannel').onclick=async()=>{
+ if(state.busyRecovery)return;
+ state.busyRecovery=true;
+ const button=$('recoverChannel');button.disabled=true;button.textContent='Đang kiểm tra…';
+ try{
+  const check=await api('/api/recovery/check',{});
+  if(check.kind==='timeout'){
+   if(!confirm('Channel đã hết hạn và chưa settlement. Gửi giao dịch timeout để yêu cầu hoàn escrow? Phí mạng ước tính không vượt 0.03 Test FLOP. Kiểm tra và ký trong SubWallet; không mở phiên mới.'))return;
+  }else if(check.kind==='closed'&&check.owner){
+   if(!confirm('Channel đã đóng finalized. Mở khóa chat? Trạng thái đóng không chứng minh tiền đã hoàn hoặc Voucher đã tăng.'))return;
+  }else{
+   note(check.kind==='waiting'?'Channel chưa hết hạn · block '+check.block+' / '+check.deadline:check.kind==='wrong-wallet'||check.kind==='closed'&&!check.owner?'Kết nối ví gốc của phiên trước.':check.reason||'Chưa đủ điều kiện recovery. Không gửi thêm giao dịch.',true);return;
+  }
+  button.textContent='Đang xử lý…';
+  const result=await api('/api/recovery/submit',{});
+  state.recommended=null;state.minerId='';state.autoScanStarted=false;
+  note(result.kind==='refunded'?'Đã xác minh hoàn escrow và đóng channel. Có thể chat mới.':'Channel đã đóng finalized. Đã mở khóa chat; kiểm tra kết quả thanh toán trên Explorer.');
+ }catch(e){note('Chưa xử lý được phiên: '+e.message,true)}
+ finally{state.busyRecovery=false;button.disabled=false;button.textContent='Xử lý phiên cũ';await refresh()}
+};
 function renderSessionTracker(s){
  const j=s.job,locked=!!s.locked,prior=s.journal||null,hasSession=!!j||locked;
  const panel=$('sessionTracker'),wasVisible=!panel.hidden,startedAt=j?.startedAt??prior?.startedAt;
  panel.hidden=!hasSession;
+ const recoveryButton=$('recoverChannel');
+ recoveryButton.hidden=!locked||SESSION_ACTIVE.includes(j?.stage)||!validChannel(prior?.channelId);
+ recoveryButton.disabled=state.busyRecovery||!!s.recovering||!!s.pending;
  $('chatInterior').classList.toggle('session-visible',hasSession);
  $('panelElapsed').textContent=startedAt?moneyDuration(Date.now()-startedAt):'—';
  if(!hasSession)return;
@@ -312,7 +335,7 @@ function renderSessionTracker(s){
   // An active/unresolved payment must be visible immediately, even after a restart.
   $('chatScroll').scrollTop=0;
  }
- const running=SESSION_ACTIVE.includes(j?.stage);
+ const running=SESSION_ACTIVE.includes(j?.stage)||!!s.recovering;
  const settled=j?.stage==='settled';
  const failed=j?.stage==='unresolved'||(!j&&locked);
  panel.dataset.state=failed?'warning':settled?'success':'active';
@@ -350,7 +373,8 @@ function renderSessionTracker(s){
  const escrow=j?.escrowFlop??prior?.amountFlop;
  $('trackerEscrow').textContent=escrow?escrow+' Test FLOP':'—';
  let title='Đang chuẩn bị phiên',subtitle='Chưa có xác nhận thanh toán trên blockchain',alert='';
- if(s.pending){title='Chờ bạn ký trong SubWallet';subtitle='Xem từng yêu cầu chữ ký và xác nhận trong extension.'}
+ if(s.recovering){title=s.pending?'Ký hoàn escrow trong SubWallet':'Đang xác minh recovery';subtitle='Chỉ xử lý channel cũ; không mở giao dịch inference mới.'}
+ else if(s.pending){title='Chờ bạn ký trong SubWallet';subtitle='Xem từng yêu cầu chữ ký và xác nhận trong extension.'}
  else if(j?.stage==='opening'){title='Đang mở phiên thanh toán';subtitle='SDK đang chuẩn bị yêu cầu; chưa xác nhận channel on-chain.'}
  else if(j?.stage==='waiting-for-miner'){title='Đang chờ miner trả kết quả';subtitle='Đã có channel ID, nhưng chưa có receipt được xác minh hoặc settlement.'}
  else if(j?.stage==='settling'){title='Đang xử lý settlement';subtitle='SDK đã nhận kết quả có kiểm chứng; chưa xác nhận thanh toán xong.'}
@@ -405,8 +429,8 @@ function renderState(s){
  if(unresolved)setText('blocker','Payment locked · See channel card.');
  state.signingId=s.pending?.id??null;
  $('signBox').hidden=!s.pending;
- if(s.pending)setText('signInfo','Loại: '+s.pending.kind+'\nTài khoản: '+s.pending.address+'\nNội dung rút gọn: '+s.pending.preview+'\nHãy kiểm tra chi tiết và mạng trong SubWallet trước khi ký.');
- const running=SESSION_ACTIVE.includes(job?.stage)||!!s.pending||state.busySending;
+ if(s.pending)setText('signInfo',(s.recovering?'Recovery: computeChannel.timeout (không mở channel mới)\n':'')+'Loại: '+s.pending.kind+'\nTài khoản: '+s.pending.address+'\nNội dung rút gọn: '+s.pending.preview+'\nHãy kiểm tra chi tiết và mạng trong SubWallet trước khi ký.');
+ const running=SESSION_ACTIVE.includes(job?.stage)||!!s.pending||state.busySending||!!s.recovering||state.busyRecovery;
  const reason=s.locked?'Phiên cũ đang khóa thanh toán.'
    :running?'Phiên đang xử lý · Không mở thêm giao dịch.'
    :s.error||!s.block?'RPC chưa sẵn sàng · Chưa thể gửi.'
