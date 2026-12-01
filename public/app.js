@@ -12,6 +12,7 @@ function validChannel(value){return /^0x[0-9a-f]{64}$/i.test(value||'')}
 async function api(path,body){
  const opts={headers:{'x-safechat-token':token}};
  if(body!==undefined){opts.method='POST';opts.headers['content-type']='application/json';opts.body=JSON.stringify(body)}
+ if(path==='/api/miners/recommend')opts.signal=AbortSignal.timeout(28000);
  const res=await fetch(path,opts);let data;
  try{data=await res.json()}catch{throw Error('Local app trả về phản hồi không hợp lệ')}
  if(!res.ok)throw Error(data.error||'Yêu cầu thất bại: HTTP '+res.status);
