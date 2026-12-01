@@ -8,6 +8,7 @@ import http from 'node:http';
 import {POLICY,rawFlop,cleanPrompt,httpsEndpoint,validateMiners} from '../src/policy.mjs';
 import {createEngine} from '../src/engine.mjs';
 import {createLocalServer} from '../src/http.mjs';
+import {connectToInjectedSubWallet,isSubstrateAccount} from '../public/wallet-adapter.mjs';
 import {parseMinerDirectory,createMinerDiscovery} from '../src/miners.mjs';
 const ADDR='5CuBAL9iwTyt15ZQA61oL9de2wZHzTmyCXTDkUjKhMdEhkvQ';
 const CID='0x'+'9a'.repeat(32);
@@ -86,7 +87,9 @@ test('frontend has no recovery phrase/keystore, external scripts or auto sign',(
  assert.doesNotMatch(js,/import-phrase|keystore|mnemonic|localStorage\.setItem|eval\(|new Function\(/);
  assert.doesNotMatch(html,/<script[^>]+https?:\/\//);
  assert.match(js,/\$\('sign'\)\.onclick/);
- assert.match(js,/window\.injectedWeb3/);
+ const adapter=fs.readFileSync(new URL('../public/wallet-adapter.mjs',import.meta.url),'utf8');
+ assert.match(adapter,/injectedWeb3/);
+ assert.match(js,/connectToInjectedSubWallet/);
 });
 test('two concurrent requests cannot bypass single-session guard before RPC responds',async()=>{
  let begin,release;const gate=new Promise(r=>release=r);const entered=new Promise(r=>begin=r);
@@ -208,4 +211,40 @@ test('new UI exposes real sidebar/chat/wallet controls without fabricated vouche
  assert.match(js,/\/api\/chats\/select/);
  assert.match(js,/\/api\/chats\/delete/);
  assert.doesNotMatch(html,/2\.95 voucher|7\.03 FLOP|miners online 42/i);
+});
+
+
+test('SubWallet connector loads only public Substrate accounts and requires explicit extension approval',async()=>{
+ const calls=[];
+ const extension={accounts:{get:async()=>[
+   {name:'FLOP Testnet',address:ADDR,type:'sr25519'},
+   {name:'Ethereum only',address:'0x'+'2'.repeat(40),type:'ethereum'}
+ ]},signer:{signPayload:async()=>({signature:'0x'+'a'.repeat(128)}),signRaw:async()=>({signature:'0x'+'a'.repeat(128)})}};
+ const browser={injectedWeb3:{'subwallet-js':{enable:async(name)=>{calls.push(name);return extension}}}};
+ const output=await connectToInjectedSubWallet(browser,{retries:0});
+ assert.equal(calls[0],'FLOP SafeChat');assert.equal(output.accounts.length,1);
+ assert.equal(output.accounts[0].address,ADDR);assert.equal(output.extension,extension);
+ assert.equal(isSubstrateAccount({address:'0x123',type:'ethereum'}),false);
+});
+test('SubWallet connector reports unavailable/denied access without any fallback private key form',async()=>{
+ await assert.rejects(connectToInjectedSubWallet({injectedWeb3:{}},{retries:0}),/not detected/);
+ await assert.rejects(connectToInjectedSubWallet({injectedWeb3:{'subwallet-js':{enable:async()=>{throw Error('Denied')}}}},{retries:0}),/permission was denied/);
+ const src=fs.readFileSync(new URL('../public/wallet-adapter.mjs',import.meta.url),'utf8');
+ assert.doesNotMatch(src,/import-phrase|mnemonicToMiniSecret|keyring\.addFrom|readFileSync/);
+});
+test('top bar wallet button invokes extension connection and localized copy matches requirements',()=>{
+ const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const js=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ assert.match(html,/<script type="module" src="\/app\.js"><\/script>/);
+ assert.match(js,/if\(!state\.wallet\)\s*\{[\s\S]*?requestWalletAccess\(\);/);
+ assert.match(html,/id="loadWallet">Connect SubWallet/);
+ assert.match(html,/id="connect">Connect selected/);
+ assert.match(html,/id="disconnect">Disconnect/);
+ assert.match(html,/id="walletStatus"/);
+ assert.match(html,/id="voucherBalance"/);
+ assert.match(html,/data-prompt="Explain how FLOP Network works in three simple sentences\."/);
+ assert.match(html,/data-prompt="How are Agent Vouchers earned/);
+ assert.match(html,/Hôm nay bạn muốn tìm hiểu điều gì/);
+ assert.doesNotMatch(html,/data-prompt="Giải thích/);
+ assert.doesNotMatch(html,/id="loadWallet">↗ Lấy tài khoản/);
 });
