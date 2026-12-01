@@ -17,7 +17,7 @@ export function createLocalServer(engine,token){
    const url=new URL(req.url,'http://local');
    if(url.pathname==='/'&&req.method==='GET'){
     const content=fs.readFileSync(path.join(PUBLIC,'index.html'),'utf8').replace('__TOKEN__',token);
-    res.setHeader('Content-Security-Policy',"default-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'self'; img-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'");
+    res.setHeader('Content-Security-Policy',"default-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'self'; img-src 'self'; script-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'");
     res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(content);
    }
    if(url.pathname==='/app.js'&&req.method==='GET'){
