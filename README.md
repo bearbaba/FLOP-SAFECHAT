@@ -42,6 +42,12 @@ Click **Connect Wallet** in the top bar to request SubWallet access directly. Un
 
 User interaction guidance remains Vietnamese; all suggested chat prompts are in English. The Wallet and Voucher panel uses English labels and status text.
 
+## Miner list changes at Send time
+
+The third-party directory's top 15 may be reordered between selection and Send. SafeChat now searches the freshly fetched complete candidate list for the **exact selected SS58 address, model and HTTPS endpoint**, even when that offer has moved outside the displayed top 15. If the selected offer is genuinely gone, or its minimum exceeds your escrow cap, payment is blocked **before opening a channel** and SafeChat never silently substitutes a different operator.
+
+Use the compact **↻ Refresh miners** control to reload offers. Confirm the selected miner and escrow before every paid message. A prepayment error does not clear the prompt.
+
 ## If an inference or settlement becomes unresolved
 
 Run:
