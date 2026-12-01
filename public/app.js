@@ -74,6 +74,21 @@ $('miner').addEventListener('change',e=>{
  setText('modelBadge',m?.model.replace('qwen/','')||'Chọn miner');
  if(m)note('Miner: '+short(m.miner)+' · '+m.model+' · escrow tối thiểu '+m.minFlop+' Test FLOP. Mỗi tin nhắn là một giao dịch riêng.');
 });
+$('refreshMiners').onclick=async()=>{
+ const button=$('refreshMiners'),previous=$('miner').value;
+ button.disabled=true;
+ note('Đang cập nhật danh sách miner từ nguồn Testnet…');
+ try{
+  const fresh=await api('/api/miners/refresh',{});
+  state.miners=fresh.miners||[];
+  showMinerOptions(state.miners);
+  if(previous&&!state.miners.some(m=>m.id===previous))
+   note('Miner bạn chọn đã thay đổi hoặc không còn khả dụng. Đã cập nhật danh sách; vui lòng kiểm tra lại miner và giá trước khi gửi.',true);
+  else
+   note('Đã cập nhật '+state.miners.length+' miner. Kiểm tra tên miner, địa chỉ và phí trước khi gửi.');
+ }catch(e){note('Không thể cập nhật danh sách miner: '+e.message+'. Chưa có giao dịch nào được gửi.',true)}
+ finally{button.disabled=false;await refresh()}
+};
 function renderChats(chats,activeId){
  const key=JSON.stringify({chats,activeId});
  if(key===state.lastChats)return;state.lastChats=key;
@@ -211,7 +226,10 @@ async function send(){
   state.busySending=true;$('send').disabled=true;
   const result=await api('/api/send',{minerId,prompt,flop});
   if(result.ok){$('prompt').value='';note('Đã mở phiên. Kiểm tra yêu cầu ký trong ứng dụng và trên SubWallet. Không gửi lại khi chưa settlement.');await refresh()}
- }catch(e){note(e.message,true)}
+ }catch(e){
+  const message=String(e?.message||e);
+  note(message.includes('Miner bạn vừa chọn không còn xuất hiện')?'Miner vừa chọn không còn trong danh bạ. Chưa mở kênh thanh toán; danh sách đã làm mới. Hãy chọn và xác nhận lại.':message,true);
+ }
  finally{state.busySending=false;await refresh()}
 }
 $('send').onclick=send;
