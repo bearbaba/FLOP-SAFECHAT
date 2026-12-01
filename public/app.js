@@ -62,7 +62,7 @@ function showMinerOptions(miners){
  select.replaceChildren();
  if(!miners.length){const opt=make('option','', 'Chưa tìm được miner phù hợp');opt.value='';select.append(opt);state.minerId='';setText('modelBadge','Chưa có miner');return}
  for(const m of miners){
-  const opt=make('option','',m.model.replace('qwen/','')+' · '+m.minFlop+' FLOP');opt.value=m.id;opt.title=m.miner+' · '+m.endpoint;select.append(opt);
+  const opt=make('option','',short(m.miner,6)+' · '+m.model.replace('qwen/','')+' · '+m.minFlop+' FLOP');opt.value=m.id;opt.title=m.miner+' · '+m.endpoint;select.append(opt);
  }
  select.value=miners.some(x=>x.id===desired)?desired:miners[0].id;
  state.minerId=select.value;
