@@ -364,3 +364,50 @@ test('paid Send always forces fresh offers even when an ordinary status refresh 
  assert.ok(seen.some(x=>x.force===true&&x.id===miner.id),'send must revalidate with fresh selected offer');
  assert.equal((await engine.status()).job.stage,'settled');
 });
+
+
+test('session timeline reports SubWallet signature and channel separately from settlement',async()=>{
+ const sdk={runDirectSession:async args=>{
+   const result=await args.signer.signer.signPayload({address:ADDR,genesisHash:POLICY.genesis,method:'0x1234'});
+   assert.ok(result.signature);
+   await args.onPrepared({channelId:CID});
+   await args.onVerified({output:new TextEncoder().encode('{"content":"A verified miner response"}')});
+   return {channelId:CID,reply:'A verified miner response',settleTx:CID};
+ }};
+ const {engine}=fixture(sdk);engine.connect(ADDR);
+ await engine.send({minerId:'public-1',prompt:'Track each stage',flop:'0.35'});
+ await sleep(20);
+ const before=await engine.status();
+ assert.equal(before.job.stage,'opening');
+ assert.equal(before.pending.kind,'payload');
+ assert.ok(before.job.events.some(e=>e.code==='signature-requested'));
+ assert.equal(before.job.receipt,null);
+ assert.equal(before.job.voucherDelta,null);
+ engine.signed({id:before.pending.id,signature:'0x'+'a'.repeat(128)});
+ await sleep(40);
+ const after=await engine.status(),events=after.job.events.map(e=>e.code);
+ assert.equal(after.job.stage,'settled');
+ assert.deepEqual(events.filter(e=>['session-started','signature-requested','signature-returned','channel-prepared','inference-verified','sdk-settlement-returned'].includes(e)),
+ ['session-started','signature-requested','signature-returned','channel-prepared','inference-verified','sdk-settlement-returned']);
+ assert.equal(after.job.channelId,CID);
+ assert.equal(after.job.miner,miner.miner);
+ assert.equal(after.job.model,miner.model);
+ assert.equal(after.job.escrowFlop,'0.35');
+ assert.ok(after.job.stageUpdatedAt>=after.job.startedAt);
+ assert.equal(after.job.voucherDelta,null);
+});
+
+test('connected wallet UI hides all connect/retry controls during an ongoing session',()=>{
+ const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const js=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ for(const id of ['walletDisconnectedControls','walletConnectedControls','walletConnectedBadge','walletConnectedNote','sessionTracker','trackerSteps','trackerTitle','trackerElapsed','trackerExplorer','trackerAlert','panelElapsed'])assert.match(html,new RegExp('id="'+id+'"'));
+ assert.match(js,/\$\('walletDisconnectedControls'\)\.hidden=connected/);
+ assert.match(js,/\$\('walletConnectedControls'\)\.hidden=!connected/);
+ assert.match(js,/\$\('walletConnectedBadge'\)\.hidden=!connected/);
+ assert.match(js,/\$\('disconnect'\)\.disabled=running/);
+ assert.match(js,/const unresolved=!!s\.locked&&!SESSION_ACTIVE\.includes\(job\?\.stage\)/);
+ assert.match(js,/On-chain Agent Voucher increase:/);
+ assert.match(js,/j\?\.voucherDelta/);
+ assert.match(js,/settled&&Number\.isFinite\(voucherValue\)&&voucherValue>0/);
+ assert.match(js,/j\?\.stage==='waiting-for-miner'/);
+});
