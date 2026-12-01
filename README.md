@@ -28,7 +28,7 @@ Git Bash / macOS / Linux: use `npm` instead of `npm.cmd`. Existing installations
 
 Then open http://127.0.0.1:8789/ in Chrome with SubWallet, using a separate Testnet-only account. Do not use a wallet containing real funds.
 
-**Real paid-session code path is enabled:** the app looks up currently advertised miner candidates, permits the user to select one and confirm the escrow, routes signing to SubWallet, invokes `@flop-labs/sdk.runDirectSession`, displays the answer and settlement receipt, and compares pre-/post-session Agent Voucher balances from the on-chain asset. The directory may be offline or have no offers within the 2 FLOP cap; in that case no payment is initiated.
+**Real paid-session code path is enabled:** the app looks up currently advertised miner candidates, permits the user to select Qwen3-14B or Qwen3-8B, pins an exact advertised miner offer, and confirms the escrow, routes signing to SubWallet, invokes `@flop-labs/sdk.runDirectSession`, displays the answer and settlement receipt, and compares pre-/post-session Agent Voucher balances from the on-chain asset. The directory may be offline or have no offers within the 2 FLOP cap; in that case no payment is initiated.
 
 Each new message is a **new paid session**, but the last six exchanges are retained in memory while the local server is running for multi-turn context. Clear Chat or disconnect to remove this conversation from RAM. No chat history is written to disk. **End-to-end settlement on a real wallet has not yet been tested using this version**; the CI scenario simulates it. Treat this as an experimental Testnet client, not a guarantee of successful voucher generation.
 
