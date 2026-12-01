@@ -223,7 +223,7 @@ function renderConversation(history,job,activeId,locked=false){
  if(nearBottom&&history.length>0)scroll.scrollTop=scroll.scrollHeight;
 }
 async function send(){
- if(state.busySending)return;
+ if(state.busySending||$('send').disabled)return;
  const prompt=$('prompt').value.trim(),minerId=$('miner').value,flop=$('amount').value;
  try{
   if(!state.wallet)throw Error('Hãy kết nối một ví SubWallet Testnet riêng trước khi gửi.');
@@ -400,12 +400,22 @@ function renderState(s){
  state.signingId=s.pending?.id??null;
  $('signBox').hidden=!s.pending;
  if(s.pending)setText('signInfo','Loại: '+s.pending.kind+'\nTài khoản: '+s.pending.address+'\nNội dung rút gọn: '+s.pending.preview+'\nHãy kiểm tra chi tiết và mạng trong SubWallet trước khi ký.');
- $('send').disabled=!!s.locked||state.busySending||['starting','opening','waiting-for-miner','settling'].includes(job?.stage);
+ const running=SESSION_ACTIVE.includes(job?.stage)||!!s.pending||state.busySending;
+ const reason=s.locked?'Phiên trước chưa xác minh · Không gửi lại trước khi kiểm tra channel.'
+   :running?'Phiên đang xử lý · Không mở thêm giao dịch.'
+   :s.error||!s.block?'RPC chưa sẵn sàng · Chưa thể gửi.'
+   :!s.wallet?'Kết nối SubWallet Testnet để tiếp tục.'
+   :s.minerDirectory?.error||!state.miners.length?'Chưa có miner khả dụng · Làm mới danh sách.'
+   :'Sẵn sàng · Mỗi prompt trả phí riêng, kiểm tra escrow trước khi ký.';
+ const ready=!s.locked&&!running&&!s.error&&!!s.block&&!!s.wallet&&!s.minerDirectory?.error&&state.miners.length>0;
+ $('send').disabled=!ready;
+ $('sendReadiness').dataset.ready=String(ready);
+ setText('sendReadiness',reason);
 }
 async function refresh(){
  if(state.busyRefresh)return;
  state.busyRefresh=true;
- try{const s=await api('/api/state');renderState(s)}catch(e){note('Không đọc được trạng thái local: '+e.message,true)}
+ try{const s=await api('/api/state');renderState(s)}catch(e){$('send').disabled=true;$('sendReadiness').dataset.ready='false';setText('sendReadiness','Không đọc được trạng thái local · Chưa thể gửi.');note('Không đọc được trạng thái local: '+e.message,true)}
  finally{state.busyRefresh=false}
 }
 window.addEventListener('resize',()=>{if(!window.matchMedia('(max-width:1180px)').matches)closePanels()});
