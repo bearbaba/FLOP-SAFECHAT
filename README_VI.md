@@ -54,7 +54,7 @@ Giao diện dạng 3 khu vực theo phong cách chat hiện đại: **sidebar t�
 
 ## Chọn miner và escrow
 
-Chọn miner theo hostname, model và giá tối thiểu. Danh sách giữ đại diện các model nếu có offer phù hợp. Nhập escrow cho từng câu (0,01–2 FLOP, mặc định 0,95); toàn bộ escrow có thể được chi. Sao ★ là bằng chứng settlement gần đây, chỉ mang tính tham khảo. Kiểm tra settlement chạy độc lập và không chặn gửi. SafeChat không tự đổi miner khi offer biến mất.
+Ô chọn chỉ hiển thị qwen3-14b và qwen3-8b; model không có offer phù hợp sẽ bị vô hiệu hóa. Mỗi lựa chọn gắn với một miner cụ thể, ưu tiên bằng chứng settlement nếu đã có, sau đó giá tối thiểu thấp nhất. Địa chỉ, endpoint và giá vẫn được hiển thị trong bước xác nhận trước ký. Nhập escrow cho từng câu (0,01–2 FLOP, mặc định 0,95); toàn bộ escrow có thể được chi. Bằng chứng settlement gần đây chỉ mang tính tham khảo. Kiểm tra settlement chạy độc lập và không chặn gửi. SafeChat không tự đổi miner khi offer biến mất.
 
 Bằng chứng chỉ xác nhận miner account từng có settlement, không chứng minh endpoint/model hiện tại đã phục vụ phiên đó hoặc đảm bảo inference tiếp theo. Quét ngắn có thể bỏ sót miner hoạt động tốt; nếu RPC lỗi hoặc không có dữ liệu, không suy diễn miner hoạt động. SDK vẫn cần xác minh miner và receipt; không bỏ khóa journal cũ.
 
