@@ -292,7 +292,7 @@ function renderWalletConnection(s){
  $('walletDisconnectedControls').hidden=connected;
  $('walletConnectedControls').hidden=!connected;
  $('walletConnectedBadge').hidden=!connected;
- const running=SESSION_ACTIVE.includes(s.job?.stage)||!!s.pending;
+ const running=SESSION_ACTIVE.includes(s.job?.stage)||!!s.pending||!!s.recovering;
  $('disconnect').disabled=running;
  if(connected){
   $('retryWallet').hidden=true;$('walletHelp').hidden=true;
@@ -315,7 +315,7 @@ $('recoverChannel').onclick=async()=>{
    note(check.kind==='waiting'?'Channel chưa hết hạn · block '+check.block+' / '+check.deadline:check.kind==='wrong-wallet'||check.kind==='closed'&&!check.owner?'Kết nối ví gốc của phiên trước.':check.reason||'Chưa đủ điều kiện recovery. Không gửi thêm giao dịch.',true);return;
   }
   button.textContent='Đang xử lý…';
-  const result=await api('/api/recovery/submit',{});
+  const result=await api('/api/recovery/submit',{channelId:check.channelId,kind:check.kind});
   state.recommended=null;state.minerId='';state.autoScanStarted=false;
   note(result.kind==='refunded'?'Đã xác minh hoàn escrow và đóng channel. Có thể chat mới.':'Channel đã đóng finalized. Đã mở khóa chat; kiểm tra kết quả thanh toán trên Explorer.');
  }catch(e){note('Chưa xử lý được phiên: '+e.message,true)}
