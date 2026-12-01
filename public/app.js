@@ -46,7 +46,7 @@ async function refresh(){try{const s=await api('/api/state');
  }
  const j=s.job;$('session').textContent=j?'Phiên: '+j.stage+(j.error?' · '+j.error:''):'Chưa có phiên';
  $('voucherStatus').textContent=j?.stage==='settled'?
-  (j.voucherDelta===null?'Session SETTLED, đang chờ truy vấn thay đổi Voucher on-chain. Kiểm tra FLOPScan.':'Voucher tăng được quan sát on-chain từ trước phiên: +'+j.voucherDelta+' Voucher. Số dư hiện tại: '+(s.voucher??'chưa truy vấn được')+'.')
+  (j.voucherDelta===null||j.voucherDelta==='0.000000'?'Session đã báo SETTLED; chưa quan sát thấy Voucher tăng on-chain. Kiểm tra FLOPScan hoặc chờ chain cập nhật.':'Voucher tăng được quan sát on-chain từ trước phiên: +'+j.voucherDelta+' Voucher. Số dư hiện tại: '+(s.voucher??'chưa truy vấn được')+'.')
   :(j?.stage==='unresolved'?'Chưa xác nhận settlement; KHÔNG kết luận Voucher đã được ghi nhận.':'Voucher chỉ được xác nhận bằng số dư tài sản trên FLOP Testnet, không phải thông báo trong ứng dụng.');
  $('reply').hidden=!j?.reply;$('reply').textContent=j?.reply||'';
  const id=j?.receipt?.channelId||j?.channelId||s.journal?.channelId;
