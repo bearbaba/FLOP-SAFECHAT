@@ -31,6 +31,16 @@ Chỉ tiếp tục khi tất cả bài kiểm thử PASS. Sau đó mở http://1
 
 **Giới hạn cần hiểu:** Luồng Direct Session đã được nối và qua bài kiểm thử giả lập. Chúng tôi **chưa chạy giao dịch settlement thật bằng ví người dùng trên chính SafeChat** để xác minh một Voucher tăng thực tế. Vì vậy chỉ thử ở mức Testnet sau khi tự đọc kỹ giao dịch; không quảng cáo là đã kiểm toán hoặc có tỷ lệ thành công 100%.
 
+## Giao diện SafeChat mới
+
+Giao diện dạng 3 khu vực theo phong cách chat hiện đại: **sidebar tối** (New chat và hội thoại gần đây), **khung chat chính** (câu trả lời, receipt và khung nhập dưới cùng), **bảng ví bên phải** (SubWallet, số dư FLOP, Agent Voucher và trạng thái settlement). Ở điện thoại, sidebar và bảng ví thu gọn thành các panel có thể mở bằng nút trên thanh tiêu đề.
+
+- **New chat:** tạo hội thoại mới độc lập, không mang ngữ cảnh từ chat khác.
+- **Recent chats:** chọn, chuyển và xóa hội thoại ngay trong sidebar.
+- **Enter để gửi**, Shift+Enter để xuống dòng; mỗi lượt vẫn yêu cầu xác nhận escrow và ký SubWallet.
+- **Dữ liệu hội thoại chỉ giữ trong RAM của tiến trình local:** không lưu lời nhắn vào cơ sở dữ liệu hay server bên ngoài, và sẽ mất khi dừng ứng dụng hoặc ngắt kết nối ví. Việc xóa chat không xóa receipt/payment đã ghi trên blockchain.
+- **Không có số dư hoặc receipt giả:** bảng ví chỉ hiển thị dữ liệu truy vấn trực tiếp từ FLOP Testnet.
+
 ## Khi có lỗi / giao dịch bị treo
 
     npm.cmd run recovery
