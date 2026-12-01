@@ -27,7 +27,8 @@ const sleep=t=>new Promise(r=>setTimeout(r,t));
 test('strict decimal cap; no float rounding, no zero/overpay',()=>{
  assert.equal(rawFlop('0.95'),950000000000000000n);
  assert.equal(rawFlop('0.35'),350000000000000000n);
- for(const x of ['0','0.000001','0.951','1','5','9.5','0.9500001','1e-1','-0.1','NaN','0.5 FLOP']) assert.throws(()=>rawFlop(x));
+ assert.equal(rawFlop('2'),2000000000000000000n);
+ for(const x of ['0','0.000001','2.000001','5','9.5','0.9500001','1e-1','-0.1','NaN','0.5 FLOP']) assert.throws(()=>rawFlop(x));
 });
 test('untrusted endpoint cannot be localhost, IP, HTTP, or credentials',()=>{
  for(const s of ['http://miner.com','https://localhost','https://127.0.0.1','https://[::1]','https://192.168.1.2','https://x.local','https://x.com/path','https://a:b@x.com','https://x.com/?x=1'])assert.throws(()=>httpsEndpoint(s));
@@ -207,7 +208,7 @@ test('sidebar switching fails closed while a signing request is pending',async()
 test('new UI exposes real sidebar/chat/wallet controls without fabricated voucher examples',()=>{
  const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
  const js=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- for(const id of ['sidebar','chatList','newChat','conversation','prompt','autoMinerLabel','send','accountPanel','walletToggle','loadWallet','connect','disconnect','voucherBalance','balance','signBox','sign','decline','session','voucherStatus','receipt'])assert.match(html,new RegExp('id="'+id+'"'));
+ for(const id of ['sidebar','chatList','newChat','conversation','prompt','miner','amount','send','accountPanel','walletToggle','loadWallet','connect','disconnect','voucherBalance','balance','signBox','sign','decline','session','voucherStatus','receipt'])assert.match(html,new RegExp('id="'+id+'"'));
  assert.match(html,/max-width:750px/);
  assert.match(js,/\/api\/chats\/new/);
  assert.match(js,/\/api\/chats\/select/);
@@ -503,11 +504,12 @@ test('chat mutations serialize UI actions and refresh stale chat IDs after polli
 });
 
 
-test('recommended miner requires explicit finalized settlement evidence; no manual candidate list',()=>{
+test('manual miner and escrow remain usable while optional recommendation is running',()=>{
  const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
  const js=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- assert.match(html,/id="autoMinerLabel"/);assert.doesNotMatch(html,/id="advancedMiners"|id="scanMiner"/);
- assert.match(js,/miners\.find\(x=>x\.id===state\.recommended\?\.id/);
+ assert.match(html,/id="miner"/);assert.match(html,/id="amount"/);
+ assert.match(js,/minerId=state\.minerId,flop=\$\('amount'\)\.value\.trim/);
  assert.match(js,/api\('\/api\/miners\/recommend'/);
- assert.match(js,/Không tự chọn ngẫu nhiên/);
+ assert.doesNotMatch(js,/&&!!state\.minerId&&!state\.scanningMiner/);
+ assert.match(js,/return seconds\+'s'/);
 });
