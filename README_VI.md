@@ -56,6 +56,14 @@ Nếu thấy thông báo **Miner no longer appears in the current directory** t�
 
 Nhấn nút **↻** bên cạnh ô chọn miner để làm mới danh sách, kiểm tra lại giá/địa chỉ rồi xác nhận riêng từng lần gửi. Không có việc tự đổi miner rồi tự thanh toán. Nếu có lỗi trước khi bắt đầu, nội dung prompt vẫn giữ nguyên để bạn kiểm tra và gửi lại khi phù hợp.
 
+## Bảng ví đã kết nối và tiến trình thanh toán
+
+- Khi server local đã ghi nhận địa chỉ ví, mục **My Wallet** hiển thị **Connected · FLOP Testnet** và số dư FLOP/Voucher on-chain; các nút **Connect SubWallet / Retry connection / Connect selected** được ẩn đi. Nút **Disconnect Wallet** chỉ khả dụng khi không còn chữ ký hoặc phiên thanh toán đang chạy.
+- Bảng tiến trình trong khung chat gồm 6 mốc: chuẩn bị → chữ ký SubWallet được chuyển tới SDK → channel ID đã chuẩn bị → miner output/receipt đã xác minh → SDK trả kết quả settlement → số dư Agent Voucher tăng được quan sát trên chain. Đây là **các trạng thái khác nhau**, không có dấu xác nhận khi chưa có bằng chứng.
+- Bộ đếm chỉ thể hiện thời gian kể từ khi bắt đầu phiên, không đoán thời gian hoàn thành. Nếu vượt 20 phút, giao diện cảnh báo kiểm tra trực tiếp Explorer; **không tự động mở lại phiên**.
+- Trong lúc status là **Waiting for miner**, **Opening**, **Settling** hoặc đang chờ chữ ký, đừng đóng terminal/chạy lại `npm.cmd start`, đừng gửi lại prompt hoặc chuyển ví. Sau khi kết thúc hoặc xác minh trạng thái chain, mới cập nhật code. Nếu session không rõ kết quả, chạy `npm.cmd run recovery` để đọc journal (lệnh này không tự giải quyết kênh on-chain).
+- Lịch sử các phiên được giữ trong RAM; dữ liệu Voucher của một phiên không tự động cộng dồn các lần chuyển Voucher ngoài phiên sau này.
+
 ## Khi có lỗi / giao dịch bị treo
 
     npm.cmd run recovery
