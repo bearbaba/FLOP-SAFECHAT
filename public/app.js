@@ -10,11 +10,13 @@ async function enableSubWallet(){
  if(!accounts.length)throw Error('SubWallet chưa cung cấp tài khoản.');return ext;
 }
 $('loadWallet').onclick=async()=>{try{await enableSubWallet();say('Đã tìm thấy tài khoản trong SubWallet. Chọn ví Testnet riêng.')}catch(e){say(e.message)}};
-$('connect').onclick=async()=>{try{const a=$('accounts').value;if(!a)throw Error('Chưa chọn tài khoản');await api('/api/connect',{address:a});account=a;say('Đã kết nối địa chỉ ví công khai.');await refresh()}catch(e){say(e.message)}};
+$('connect').onclick=async()=>{try{const a=$('accounts').value;if(!a)throw Error('Chưa chọn tài khoản');const linked=await api('/api/connect',{address:a});account=linked.wallet;say('Đã kết nối địa chỉ ví công khai.');await refresh()}catch(e){say(e.message)}};
 $('send').onclick=async()=>{try{
  const m=$('miner').value,p=$('prompt').value,flop=$('amount').value;
- if(!m)throw Error('Chưa có miner trong danh sách rà soát của chủ repo.');
- if(!confirm('Bạn sắp tạo một kênh thanh toán Testnet, escrow '+flop+' Test FLOP. Miner có thể nhìn thấy prompt. Chỉ tiếp tục nếu bạn hiểu rủi ro và sử dụng ví Testnet riêng.'))return;
+ if(!m)throw Error('Chưa có miner phù hợp mức chi tiêu. Kiểm tra danh bạ hoặc thử lại.');
+ const selected=window.__lastMinerCatalog?.find(x=>x.id===m);
+ if(!selected)throw Error('Đã thay đổi danh sách miner. Hãy tải lại và chọn lại.');
+ if(!confirm('SẼ KÝ GIAO DỊCH TESTNET THẬT\nMiner: '+selected.miner+'\nModel: '+selected.model+'\nEndpoint: '+selected.endpoint+'\nEscrow tối đa: '+flop+' Test FLOP\nMin miner công bố: '+selected.minFlop+' FLOP\nDữ liệu prompt sẽ đến miner. Chi phí có thể không được hoàn. Tiếp tục?'))return;
  $('send').disabled=true;await api('/api/send',{minerId:m,prompt:p,flop});say('Phiên đã bắt đầu. Theo dõi trạng thái và duyệt từng yêu cầu ký nếu có.');await refresh();
  }catch(e){say(e.message)}finally{$('send').disabled=false}};
 $('sign').onclick=async()=>{if(busySign||lastSignatureId===null)return;busySign=true;try{
@@ -30,10 +32,15 @@ async function refresh(){try{const s=await api('/api/state');
  account=s.wallet;$('wallet').textContent=s.wallet?'Tài khoản đang dùng: '+s.wallet:'Chưa kết nối';
  $('balance').textContent='Block '+(s.block||'?')+' · FLOP '+(s.balance??'—')+' · Agent Voucher '+(s.voucher??'—')+(s.error?' · RPC error: '+s.error:'');
  const current=$('miner').value,select=$('miner');select.textContent='';
- if(!s.miners.length){const o=document.createElement('option');o.value='';o.textContent='Chủ repo chưa kích hoạt miner đã rà soát';select.append(o)}
- for(const m of s.miners){const o=document.createElement('option');o.value=m.id;o.textContent=m.label+' / '+m.model+' / tối thiểu '+m.minFlop+' FLOP';select.append(o)}
+ window.__lastMinerCatalog=s.miners;
+ if(!s.miners.length){const o=document.createElement('option');o.value='';o.textContent=s.minerDirectory?.error?'Không tải được miner: '+s.minerDirectory.error:'Không có miner phù hợp trong danh bạ';select.append(o)}
+ for(const m of s.miners){const o=document.createElement('option');o.value=m.id;o.textContent=m.label+' · '+m.minFlop+' FLOP · '+new URL(m.endpoint).hostname;select.append(o)}
  if(s.miners.some(x=>x.id===current))select.value=current;
+ $('minerInfo').textContent=s.minerDirectory?.error?'Danh bạ gặp lỗi: '+s.minerDirectory.error:s.miners.length+' miner ứng viên từ '+(s.minerDirectory?.source||'nguồn cộng đồng')+' — không chính thức; mỗi phiên vẫn phải xác minh on-chain và duyệt chữ ký.';
  const j=s.job;$('session').textContent=j?'Phiên: '+j.stage+(j.error?' · '+j.error:''):'Chưa có phiên';
+ $('voucherStatus').textContent=j?.stage==='settled'?
+  (j.voucherDelta===null?'Session SETTLED, đang chờ truy vấn thay đổi Voucher on-chain. Kiểm tra FLOPScan.':'Voucher tăng được quan sát on-chain từ trước phiên: +'+j.voucherDelta+' Voucher. Số dư hiện tại: '+(s.voucher??'chưa truy vấn được')+'.')
+  :(j?.stage==='unresolved'?'Chưa xác nhận settlement; KHÔNG kết luận Voucher đã được ghi nhận.':'Voucher chỉ được xác nhận bằng số dư tài sản trên FLOP Testnet, không phải thông báo trong ứng dụng.');
  $('reply').hidden=!j?.reply;$('reply').textContent=j?.reply||'';
  const id=j?.receipt?.channelId||j?.channelId||s.journal?.channelId;
  const link=$('receipt');if(/^0x[0-9a-fA-F]{64}$/.test(id||'')){link.href='https://testnet.flopscan.io/channels/'+id;link.hidden=false}else link.hidden=true;
