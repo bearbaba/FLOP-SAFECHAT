@@ -64,13 +64,17 @@ export function createEngine({sdk,api,decodeAddress,encodeAddress,miners,discove
  }
  let recommendationFlight=null,lastRecommendation=null,recommendedAt=0;
  async function recommendMiner(){
-  if(sending||active()||pending)throw Error('Cannot scan during an active payment');
+  if(sending||active()||pending||recovering)throw Error('Cannot scan during an active payment');
   if(recommendationFlight)return recommendationFlight;
-  if(lastRecommendation&&now()-recommendedAt<60000)return lastRecommendation;
+  const cached=lastRecommendation?.recommended;
+  const eligible=cached&&cached.miner!==journal?.miner&&cached.miner!==avoidMiner&&availableMiners.some(m=>m.id===cached.id&&m.miner===cached.miner);
+  if(eligible&&now()-recommendedAt<600000)return lastRecommendation;
+  if(lastRecommendation&&!cached&&now()-recommendedAt<30000)return lastRecommendation;
   recommendationFlight=(async()=>{
-   const fresh=await refreshMiners(true);
+   const fresh=await refreshMiners();
    const candidates=fresh.filter(m=>m.miner!==journal?.miner&&m.miner!==avoidMiner);
    const result=await findRecentSettlement(api,candidates);
+   if(result.recommended&&(result.recommended.miner===journal?.miner||result.recommended.miner===avoidMiner))result.recommended=null;
    lastRecommendation={...result,checkedAt:now()};recommendedAt=now();
    return lastRecommendation;
   })();
@@ -88,7 +92,7 @@ export function createEngine({sdk,api,decodeAddress,encodeAddress,miners,discove
   const filename=journalFile+'.reviewed-'+now()+'-'+crypto.randomBytes(4).toString('hex');
   fs.writeFileSync(filename,JSON.stringify({...old,recovery:result},null,2),{mode:0o600,flag:'wx'});
   saveJournal(null);
-  avoidMiner=old.miner;lastRecommendation=null;recommendedAt=0;
+  avoidMiner=old.miner;if(lastRecommendation?.recommended?.miner===avoidMiner||!lastRecommendation?.recommended){lastRecommendation=null;recommendedAt=0;}
   if(job?.stage==='unresolved'){thread().job=null;job=null}
   recoveryResult=result;
  }
