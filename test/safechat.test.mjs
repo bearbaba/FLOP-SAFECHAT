@@ -327,13 +327,14 @@ test('send rechecks fresh directory but never substitutes different miner or pay
  assert.equal(fs.existsSync(path.join(dir,'journal.json')),true,'previous successful journal file remains; next attempt cannot open channel');
 });
 
-test('authenticated refresh endpoint is wired and old miner is never silently substituted on the client',()=>{
+test('authenticated recommendation endpoint is wired and send uses the selected miner',()=>{
  const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
  const js=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  const server=fs.readFileSync(new URL('../src/http.mjs',import.meta.url),'utf8');
  assert.match(html,/id="refreshMiners"/);
- assert.match(js,/\/api\/miners\/refresh/);
- assert.match(js,/Miner bạn chọn đã thay đổi/);
+ assert.match(js,/\/api\/miners\/recommend/);
+ assert.match(js,/minerId=state\.minerId/);
+ assert.match(js,/api\('\/api\/send',\{minerId,prompt,flop\}\)/);
  assert.match(server,/case '\/api\/miners\/refresh'/);
 });
 
