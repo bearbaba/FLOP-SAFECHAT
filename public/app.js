@@ -2,7 +2,7 @@ import {connectToInjectedSubWallet} from './wallet-adapter.mjs';
 (()=>{'use strict';
 const $=id=>document.getElementById(id);
 const token=document.querySelector('meta[name="safechat-token"]')?.content;
-const state={wallet:null,ext:null,minerId:'',miners:[],activeChatId:null,signingId:null,busySigning:false,busySending:false,busyRefresh:false,lastChats:'',lastHistory:'',lastJob:'',mobilePanel:null,busyWallet:false,busyChat:false};
+const state={wallet:null,ext:null,minerId:'',miners:[],activeChatId:null,signingId:null,busySigning:false,busySending:false,busyRefresh:false,lastChats:'',lastHistory:'',lastJob:'',mobilePanel:null,busyWallet:false,busyChat:false,recommended:null,scanningMiner:false,autoScanStarted:false};
 const short=(v,n=6)=>v&&v.length>n*2?v.slice(0,n)+'…'+v.slice(-n):v||'—';
 const stamp=n=>n?new Date(n).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}):'';
 function note(text,error=false){$('notice').textContent=text;$('notice').classList.toggle('error',error)}
@@ -55,24 +55,44 @@ document.querySelectorAll('[data-prompt]').forEach(btn=>btn.addEventListener('cl
 }));
 function showMinerOptions(miners){
  const select=$('miner');
- const optionsKey=miners.map(x=>x.id+':'+x.minFlop).join('|');
+ const advanced=$('advancedMiners').checked;
+ const recommended=state.recommended;
+ const shown=advanced?miners:miners.filter(m=>m.id===recommended?.id&&m.miner===recommended?.miner);
+ const optionsKey=String(advanced)+'|'+(recommended?.id||'')+'|'+shown.map(x=>x.id+':'+x.minFlop).join('|');
  if(select.dataset.optionsKey===optionsKey)return;
  select.dataset.optionsKey=optionsKey;
  const desired=state.minerId||select.value;
  select.replaceChildren();
- if(!miners.length){const opt=make('option','', 'Chưa tìm được miner phù hợp');opt.value='';select.append(opt);state.minerId='';setText('modelBadge','Chưa có miner');return}
- for(const m of miners){
-  const opt=make('option','',short(m.miner,6)+' · '+m.model.replace('qwen/','')+' · '+m.minFlop+' FLOP');opt.value=m.id;opt.title=m.miner+' · '+m.endpoint;select.append(opt);
+ if(!shown.length){const opt=make('option','', 'Chưa có miner được đề xuất');opt.value='';select.append(opt);state.minerId='';setText('modelBadge','Chưa có miner');return}
+ const placeholder=make('option','','Chọn miner');placeholder.value='';select.append(placeholder);
+ for(const m of shown){
+  const opt=make('option','',(m.id===recommended?.id?'Đề xuất · ':'Chưa xác minh · ')+short(m.miner,6)+' · '+m.model.replace('qwen/','')+' · '+m.minFlop+' FLOP');opt.value=m.id;opt.title=m.miner+' · '+m.endpoint;select.append(opt);
  }
- select.value=miners.some(x=>x.id===desired)?desired:miners[0].id;
+ select.value=shown.some(x=>x.id===desired)?desired:!advanced&&shown.length===1?shown[0].id:'';
  state.minerId=select.value;
  setText('modelBadge',miners.find(x=>x.id===state.minerId)?.model.replace('qwen/','')||'Chọn miner');
 }
+async function scanMiner(){
+ if(state.scanningMiner)return;
+ state.scanningMiner=true;$('scanMiner').disabled=true;
+ setText('minerEvidence','Đang kiểm tra tối đa 24 block finalized · Không ký hoặc tiêu FLOP.');
+ try{
+  const result=await api('/api/miners/recommend',{});
+  state.recommended=result.recommended||null;
+  $('miner').dataset.optionsKey='';
+  showMinerOptions(state.miners);
+  setText('minerEvidence',state.recommended?'Miner '+short(state.recommended.miner,6)+' có settlement tại block '+state.recommended.block+'. Không bảo đảm phiên tiếp theo.':'Chưa thấy miner phù hợp có settlement trong '+result.scanned+' block đã đọc'+(result.failed?' ('+result.failed+' lỗi RPC)':'')+'. Không tự chọn ngẫu nhiên.');
+ }catch(e){state.recommended=null;$('miner').dataset.optionsKey='';showMinerOptions(state.miners);setText('minerEvidence','Không xác minh được settlement: '+e.message)}
+ finally{state.scanningMiner=false;$('scanMiner').disabled=false;await refresh()}
+}
+$('scanMiner').onclick=scanMiner;
+$('advancedMiners').onchange=()=>{state.minerId='';$('miner').value='';$('miner').dataset.optionsKey='';showMinerOptions(state.miners);void refresh()};
 $('miner').addEventListener('change',e=>{
  state.minerId=e.target.value;
  const m=state.miners.find(x=>x.id===state.minerId);
  setText('modelBadge',m?.model.replace('qwen/','')||'Chọn miner');
  if(m)note('Miner: '+short(m.miner)+' · '+m.model+' · escrow tối thiểu '+m.minFlop+' Test FLOP. Mỗi tin nhắn là một giao dịch riêng.');
+ void refresh();
 });
 $('refreshMiners').onclick=async()=>{
  const button=$('refreshMiners'),previous=$('miner').value;
@@ -244,7 +264,7 @@ function renderConversation(history,job,activeId,locked=false){
 }
 async function send(){
  if(state.busySending||$('send').disabled)return;
- if(state.busyChat)return;
+ if(state.busyChat||state.scanningMiner)return;
  const prompt=$('prompt').value.trim(),minerId=$('miner').value,flop=$('amount').value;
  try{
   if(!state.wallet)throw Error('Hãy kết nối một ví SubWallet Testnet riêng trước khi gửi.');
@@ -427,11 +447,12 @@ function renderState(s){
    :s.error||!s.block?'RPC chưa sẵn sàng · Chưa thể gửi.'
    :!s.wallet?'Kết nối SubWallet Testnet để tiếp tục.'
    :s.minerDirectory?.error||!state.miners.length?'Chưa có miner khả dụng · Làm mới danh sách.'
-   :'Sẵn sàng · Mỗi prompt trả phí riêng, kiểm tra escrow trước khi ký.';
- const ready=!s.locked&&!running&&!s.error&&!!s.block&&!!s.wallet&&!s.minerDirectory?.error&&state.miners.length>0;
+   :!state.minerId?'Chưa chọn miner có bằng chứng · Nhấn ✓ để kiểm tra hoặc mở Nâng cao.':'Sẵn sàng · Mỗi prompt trả phí riêng, kiểm tra escrow trước khi ký.';
+ const ready=!s.locked&&!running&&!s.error&&!!s.block&&!!s.wallet&&!s.minerDirectory?.error&&state.miners.length>0&&!!state.minerId&&!state.scanningMiner;
  $('send').disabled=!ready;
  $('sendReadiness').dataset.ready=String(ready);
  setText('sendReadiness',reason);
+ if(!state.autoScanStarted&&!running&&!s.error&&state.miners.length){state.autoScanStarted=true;void scanMiner()}
 }
 let refreshTail=Promise.resolve();
 function refresh(){
