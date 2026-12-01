@@ -1,0 +1,98 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import http from 'node:http';
+import {POLICY,rawFlop,cleanPrompt,httpsEndpoint,validateMiners} from '../src/policy.mjs';
+import {createEngine} from '../src/engine.mjs';
+import {createLocalServer} from '../src/http.mjs';
+const ADDR='5CuBAL9iwTyt15ZQA61oL9de2wZHzTmyCXTDkUjKhMdEhkvQ';
+const CID='0x'+'9a'.repeat(32);
+const miner={id:'public-1',label:'Demo public candidate',miner:ADDR,model:'qwen/qwen3-1.7b',endpoint:'https://no201.flopnode202.shop',minFlop:'0.35'};
+const chain={
+ genesisHash:{toHex:()=>POLICY.genesis},
+ query:{system:{account:async()=>({data:{free:{toBigInt:()=>10000000000000000000n}}})},retainedBootstrap:{configuration:async()=>({toJSON:()=>({deployment:{instruments:[]}})})}},
+ rpc:{chain:{getHeader:async()=>({number:{toString:()=> '123456'}})}}
+};
+function fixture(sdk={runDirectSession:async()=>({channelId:CID,reply:'yes',settleTx:CID})}){
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'safechat-'));
+ const engine=createEngine({sdk,api:chain,decodeAddress:s=>s,encodeAddress:s=>s,miners:validateMiners([miner]),journalFile:path.join(dir,'journal.json')});
+ return {dir,engine};
+}
+const sleep=t=>new Promise(r=>setTimeout(r,t));
+test('strict decimal cap; no float rounding, no zero/overpay',()=>{
+ assert.equal(rawFlop('0.95'),950000000000000000n);
+ assert.equal(rawFlop('0.35'),350000000000000000n);
+ for(const x of ['0','0.000001','0.951','1','5','9.5','0.9500001','1e-1','-0.1','NaN','0.5 FLOP']) assert.throws(()=>rawFlop(x));
+});
+test('untrusted endpoint cannot be localhost, IP, HTTP, or credentials',()=>{
+ for(const s of ['http://miner.com','https://localhost','https://127.0.0.1','https://[::1]','https://192.168.1.2','https://x.local','https://x.com/path','https://a:b@x.com','https://x.com/?x=1'])assert.throws(()=>httpsEndpoint(s));
+ assert.equal(httpsEndpoint('https://no201.flopnode202.shop'),'https://no201.flopnode202.shop');
+});
+test('only listed miner IDs, allowlisted model and bounded prompts',()=>{
+ assert.equal(validateMiners([miner]).length,1);
+ assert.throws(()=>validateMiners([miner,miner]));
+ assert.throws(()=>validateMiners([{...miner,model:'evil/model'}]));
+ assert.throws(()=>cleanPrompt('x'.repeat(1001)));
+ assert.throws(()=>cleanPrompt('hello\x00'));
+});
+test('wallet signature is requested only after explicit approval, correct address and Testnet genesis',async()=>{
+ let captured;
+ const sdk={runDirectSession:async args=>{
+   captured=args;await args.onPrepared({channelId:CID});
+   const signed=await args.signer.signer.signPayload({address:ADDR,genesisHash:POLICY.genesis,method:'0x1234'});
+   assert.ok(signed.signature);return {channelId:CID,reply:'Answer',settleTx:CID};
+ }};
+ const {engine}=fixture(sdk);
+ engine.connect(ADDR);
+ assert.equal((await engine.status()).wallet,ADDR);
+ await engine.send({minerId:'public-1',prompt:'Hello',flop:'0.35'});
+ await sleep(20);
+ const current=await engine.status();assert.equal(current.pending.kind,'payload');assert.equal(current.locked,true);
+ const payload=engine.signRequest(current.pending.id);assert.equal(payload.payload.genesisHash,POLICY.genesis);
+ assert.equal(captured.maxFlop,350000000000000000n);
+ assert.equal(captured.signer.address,ADDR);assert.equal(captured.via,'force');
+ engine.signed({id:current.pending.id,signature:'0x'+'a'.repeat(128)});
+ await sleep(20);
+ assert.equal((await engine.status()).job.stage,'settled');assert.equal((await engine.status()).locked,false);
+});
+test('crashed/unresolved session stops subsequent spends',async()=>{
+ const {engine,dir}=fixture({runDirectSession:async()=>{throw Error('miner unavailable')}});
+ engine.connect(ADDR);
+ await engine.send({minerId:'public-1',prompt:'Hello',flop:'0.35'});await sleep(25);
+ assert.equal((await engine.status()).locked,true);
+ await assert.rejects(engine.send({minerId:'public-1',prompt:'Again',flop:'0.35'}),/unresolved/);
+ const restart=createEngine({sdk:{},api:chain,decodeAddress:s=>s,encodeAddress:s=>s,miners:validateMiners([miner]),journalFile:path.join(dir,'journal.json')});
+ restart.connect(ADDR);await assert.rejects(restart.send({minerId:'public-1',prompt:'Again',flop:'0.35'}),/unresolved/);
+});
+test('localhost HTTP enforces host+origin+random token+JSON; denies seed routes',async(t)=>{
+ const {engine}=fixture();const token=crypto.randomBytes(24).toString('hex');
+ const server=createLocalServer(engine,token);await new Promise(resolve=>server.listen(POLICY.port,'127.0.0.1',resolve));t.after(()=>server.close());
+ const base='http://127.0.0.1:'+POLICY.port;
+ const req=(p,opts={})=>fetch(base+p,opts);
+ assert.equal((await req('/api/state')).status,403);
+ const wrongHost=await new Promise((resolve,reject)=>{http.get({hostname:'127.0.0.1',port:POLICY.port,path:'/api/state',headers:{host:'attacker.example','x-safechat-token':token}},r=>{r.resume();r.on('end',()=>resolve(r.statusCode))}).on('error',reject)});assert.equal(wrongHost,403);
+ assert.equal((await req('/api/wallet/import-phrase',{method:'POST',headers:{origin:base,'x-safechat-token':token,'content-type':'application/json'},body:JSON.stringify({phrase:'secret'})})).status,404);
+ assert.equal((await req('/api/connect',{method:'POST',headers:{origin:'https://evil.example','x-safechat-token':token,'content-type':'application/json'},body:JSON.stringify({address:ADDR})})).status,403);
+ const ok=await req('/api/connect',{method:'POST',headers:{origin:base,'x-safechat-token':token,'content-type':'application/json'},body:JSON.stringify({address:ADDR})});assert.equal(ok.status,200);
+ const html=await (await req('/')).text();assert.ok(html.includes(token));assert.ok(!html.includes('https://cdn.'));
+});
+test('frontend has no recovery phrase/keystore, external scripts or auto sign',()=>{
+ const js=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ assert.doesNotMatch(js,/import-phrase|keystore|mnemonic|localStorage\.setItem|eval\(|new Function\(/);
+ assert.doesNotMatch(html,/<script[^>]+https?:\/\//);
+ assert.match(js,/\$\('sign'\)\.onclick/);
+ assert.match(js,/window\.injectedWeb3/);
+});
+test('two concurrent requests cannot bypass single-session guard before RPC responds',async()=>{
+ let begin,release;const gate=new Promise(r=>release=r);const entered=new Promise(r=>begin=r);
+ const slowChain={...chain,query:{...chain.query,system:{account:async()=>{begin();await gate;return {data:{free:{toBigInt:()=>10000000000000000000n}}}}}}};
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'safechat-concurrent-'));
+ const engine=createEngine({sdk:{runDirectSession:async()=>({channelId:CID,reply:'done',settleTx:CID})},api:slowChain,decodeAddress:s=>s,encodeAddress:s=>s,miners:validateMiners([miner]),journalFile:path.join(dir,'journal.json')});
+ engine.connect(ADDR);const first=engine.send({minerId:'public-1',prompt:'First',flop:'0.35'});await entered;
+ await assert.rejects(engine.send({minerId:'public-1',prompt:'Second',flop:'0.35'}),/already running/);
+ release();await first;await sleep(25);assert.equal((await engine.status()).job.stage,'settled');
+});

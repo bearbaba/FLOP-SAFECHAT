@@ -1,0 +1,19 @@
+{
+  "name": "flop-safechat",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Noncustodial FLOP Testnet local inference client (experimental)",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test test/*.test.mjs",
+    "recovery": "node scripts/recovery.mjs"
+  },
+  "dependencies": {
+    "@flop-labs/sdk": "0.14.0",
+    "@polkadot/util-crypto": "14.0.3"
+  }
+}
