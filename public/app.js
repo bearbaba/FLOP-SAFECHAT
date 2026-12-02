@@ -86,10 +86,12 @@ $('miner').onchange=e=>{
  state.minerId=m?.id||'';
  showMinerOptions(state.miners);
  if(m){
-  if(!Number.isFinite(Number($('amount').value))||Number($('amount').value)<Number(m.minFlop)){
-   $('amount').value=m.minFlop;
-   note('Đã điền mức ký quỹ tối thiểu '+m.minFlop+' Test FLOP của '+state.modelChoice.split('/').at(-1)+'. Chưa ký hoặc chuyển FLOP; hãy kiểm tra trước khi gửi.');
-  }else note('Model '+m.model.split('/').at(-1)+' · ký quỹ tối thiểu '+m.minFlop+' Test FLOP.');
+  // Never overwrite an amount the user entered, including the original 0.95.
+  // A miner's minimum is informational until the user changes the escrow.
+  const current=Number($('amount').value);
+  if(!Number.isFinite(current)||current<Number(m.minFlop))
+   note('Model '+m.model.split('/').at(-1)+' yêu cầu tối thiểu '+m.minFlop+' Test FLOP. Mức bạn nhập vẫn giữ nguyên; nếu muốn gửi, hãy tự chỉnh escrow rồi kiểm tra giao dịch trong SubWallet.',true);
+  else note('Model '+m.model.split('/').at(-1)+' · ký quỹ tối thiểu '+m.minFlop+' Test FLOP. Bạn tự chọn số FLOP.');
  }else note('Đã chọn '+(state.modelChoice.split('/').at(-1)||'model')+', nhưng chưa có miner phù hợp. Chưa thể thanh toán.',true);
  void refresh();
 };

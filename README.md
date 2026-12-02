@@ -8,7 +8,7 @@ Independent local-first FLOP Testnet inference client under the bearbaba GitHub 
 
 - SubWallet extension only. No wallet import, seed phrase, private key, keystore, or backup-password route.
 - Signing requires a separate user click and explicit SubWallet approval.
-- Server-side hard cap of 5 Test FLOP (initial input 0.95) escrow per session. On explicit model selection the UI fills a published minimum only if needed; no transaction is signed without SubWallet approval. Entire escrow can be paid; no guarantee of refund.
+- Server-side hard cap of 5 Test FLOP (initial input 0.95) escrow per session. Selecting a model NEVER changes the user-entered escrow. If it is below the miner's minimum the send action remains disabled, and the user can manually adjust it; no transaction is signed without SubWallet approval. Entire escrow can be paid; no guarantee of refund.
 - FLOP Testnet genesis pinned; one session at a time, with synchronous reservation before asynchronous balance checks.
 - Local-only HTTP server binds 127.0.0.1:8789, with strict Host/Origin, random API token, JSON limit and CSP.
 - Live miner discovery uses one pinned, independent directory (`https://flop.tensormesh.app/api/miners`). Results are filtered to acceptable HTTPS miner-host domains, models, valid Substrate SS58 checksums, and current minimum escrow ≤ 5 Test FLOP. The FLOP SDK must still verify miner registration and receipt on chain. This directory is not official FLOP Labs; its listings are candidates, not security endorsements.

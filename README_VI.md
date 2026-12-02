@@ -8,7 +8,7 @@ FLOP SafeChat là ứng dụng độc lập của cộng đồng, không phải 
 
 - Chỉ kết nối SubWallet trong trình duyệt; KHÔNG tạo ví hoặc nhập seed phrase/private key/keystore
 - Phải bấm riêng nút ký, sau đó người dùng còn phải xác nhận trong SubWallet
-- Giới hạn escrow cứng: tối đa 5 Test FLOP/phiên (ô nhập ban đầu 0,95; chọn model mới điền mức tối thiểu) và chỉ một phiên đang chạy
+- Giới hạn escrow cứng: tối đa 5 Test FLOP/phiên (ô nhập ban đầu 0,95; chọn model không tự sửa số FLOP đã nhập) và chỉ một phiên đang chạy
 - Server local 127.0.0.1:8789; kiểm tra nguồn truy cập, token, mạng/genesis FLOP Testnet
 - Lưu nhật ký phiên chưa giải quyết và khóa chi tiêu tiếp sau sự cố; không tự gửi lại
 - Tải miner đang quảng bá từ nguồn cộng đồng cố định `https://flop.tensormesh.app/api/miners` (không chính thức); lọc địa chỉ SS58, tên miền HTTPS, model và giá tối thiểu. FLOP SDK vẫn phải xác minh danh tính và biên lai on-chain.
@@ -54,7 +54,7 @@ Giao diện dạng 3 khu vực theo phong cách chat hiện đại: **sidebar t�
 
 ## Chọn miner và escrow
 
-Ô chọn chỉ hiển thị qwen3-14b và qwen3-8b; model vẫn chọn được kể cả khi không có offer; nút Gửi chỉ mở khi có miner phù hợp. Mỗi lựa chọn gắn với một miner cụ thể, ưu tiên bằng chứng settlement nếu đã có, sau đó giá tối thiểu thấp nhất. Địa chỉ, endpoint và giá vẫn được hiển thị trong bước xác nhận trước ký. Nhập escrow cho từng câu (0,01–5 FLOP, ô nhập ban đầu 0,95; chọn model có miner sẽ điền mức tối thiểu); toàn bộ escrow có thể được chi. Bằng chứng settlement gần đây chỉ mang tính tham khảo. Kiểm tra settlement chạy độc lập và không chặn gửi. SafeChat không tự đổi miner khi offer biến mất.
+Ô chọn chỉ hiển thị qwen3-14b và qwen3-8b; model vẫn chọn được kể cả khi không có offer; nút Gửi chỉ mở khi có miner phù hợp. Mỗi lựa chọn gắn với một miner cụ thể, ưu tiên bằng chứng settlement nếu đã có, sau đó giá tối thiểu thấp nhất. Địa chỉ, endpoint và giá vẫn được hiển thị trong bước xác nhận trước ký. Nhập escrow cho từng câu (0,01–5 FLOP, ô nhập ban đầu 0,95; bạn tự điều chỉnh theo mức tối thiểu miner công bố); toàn bộ escrow có thể được chi. Bằng chứng settlement gần đây chỉ mang tính tham khảo. Kiểm tra settlement chạy độc lập và không chặn gửi. SafeChat không tự đổi miner khi offer biến mất.
 
 Bằng chứng chỉ xác nhận miner account từng có settlement, không chứng minh endpoint/model hiện tại đã phục vụ phiên đó hoặc đảm bảo inference tiếp theo. Quét ngắn có thể bỏ sót miner hoạt động tốt; nếu RPC lỗi hoặc không có dữ liệu, không suy diễn miner hoạt động. SDK vẫn cần xác minh miner và receipt; không bỏ khóa journal cũ.
 

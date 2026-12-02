@@ -557,3 +557,13 @@ test('regression: model selection independent of offer availability with explici
  assert.match(js,/amountReady/);
  assert.match(js,/Bạn cần tự quyết định mức ký quỹ|bạn cần tự quyết định mức ký quỹ/);
 });
+
+test('regression: choosing a model cannot silently overwrite manual escrow amount',()=>{
+ const js=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const selectCode=js.slice(js.indexOf("$('miner').onchange=e=>{"),js.indexOf("async function scanMiner(){"));
+ assert.ok(selectCode.length>0);
+ assert.doesNotMatch(selectCode,/\$\('amount'\)\.value\s*=/);
+ assert.match(selectCode,/Mức bạn nhập vẫn giữ nguyên/);
+ assert.match(js,/amountReady/);
+ assert.match(js,/Escrow chưa đủ/);
+});
