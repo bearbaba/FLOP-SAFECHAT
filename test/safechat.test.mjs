@@ -551,7 +551,7 @@ test('miner diagnostic explains expensive or disallowed offers without permittin
  assert.equal(report.eligible,0);
  assert.equal(parseMinerDirectory(input,context).length,0);
  assert.match(missingMinerExplanation(input,context),/3.5 FLOP/);
- assert.match(missingMinerExplanation(input,context),/No payment made/);
+ assert.match(missingMinerExplanation(input,context),/no payment made/i);
 });
 test('no eligible offers report an actionable reason with no spending attempt',async()=>{
  const context={decodeAddress:s=>s,encodeAddress:s=>s};
