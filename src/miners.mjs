@@ -109,7 +109,7 @@ export function createMinerDiscovery({decodeAddress,encodeAddress,fetchImpl=fetc
   // Re-parse *after* the shared network request for this caller's preferred
   // miner even if the request was initiated by a separate status refresh.
   const candidates=parseMinerDirectory(raw,{decodeAddress,encodeAddress},{preferredId});
-  if(!candidates.length)throw Error(missingMinerExplanation(json,{decodeAddress,encodeAddress}));
+  if(!candidates.length)throw Error(missingMinerExplanation(raw,{decodeAddress,encodeAddress}));
   return candidates;
  }
  return{load};
