@@ -26,9 +26,11 @@ function fixture(sdk={runDirectSession:async()=>({channelId:CID,reply:'yes',sett
 const sleep=t=>new Promise(r=>setTimeout(r,t));
 test('strict decimal cap; no float rounding, no zero/overpay',()=>{
  assert.equal(rawFlop('0.95'),950000000000000000n);
+ assert.equal(rawFlop('3.5'),3500000000000000000n);
+ assert.equal(rawFlop('5'),5000000000000000000n);
  assert.equal(rawFlop('0.35'),350000000000000000n);
  assert.equal(rawFlop('2'),2000000000000000000n);
- for(const x of ['0','0.000001','2.000001','5','9.5','0.9500001','1e-1','-0.1','NaN','0.5 FLOP']) assert.throws(()=>rawFlop(x));
+ for(const x of ['0','0.000001','5.000001','9.5','0.9500001','1e-1','-0.1','NaN','0.5 FLOP']) assert.throws(()=>rawFlop(x));
 });
 test('untrusted endpoint cannot be localhost, IP, HTTP, or credentials',()=>{
  for(const s of ['http://miner.com','https://localhost','https://127.0.0.1','https://[::1]','https://192.168.1.2','https://x.local','https://x.com/path','https://a:b@x.com','https://x.com/?x=1'])assert.throws(()=>httpsEndpoint(s));
@@ -531,4 +533,27 @@ test('model selector exposes only Qwen3-14B and Qwen3-8B and pins the exact offe
  assert.match(js,/if\(!m&&!state\.manualMiner&&!state\.missingMiner\)/);
  assert.match(js,/const m=pickModelMiner\(e\.target\.value,state\.miners\)/);
  assert.match(js,/minerId=state\.minerId,flop=/);
+});
+
+test('regression: current 3.5 Test FLOP miners are selectable but over-budget and unready offers are excluded',()=>{
+ const addr='5GpF3ztimbYePQTQymbnjr6VKhkpYbphggmkLVPEm4dydDaK';
+ const payload={data:[
+  {miner:addr,model:'qwen/qwen3-8b',endpoint:'https://edge-24.f.tensormesh.app',minEscrowFlop:'3.5',ready:true},
+  {miner:addr,model:'qwen/qwen3-14b',endpoint:'https://edge-25.f.tensormesh.app',minEscrowFlop:'3.5',ready:true},
+  {miner:addr,model:'qwen/qwen3-4b',endpoint:'https://edge-26.f.tensormesh.app',minEscrowFlop:'3.5',ready:true},
+  {miner:addr,model:'qwen/qwen3-8b',endpoint:'https://edge-27.f.tensormesh.app',minEscrowFlop:'3.5',ready:false},
+  {miner:addr,model:'qwen/qwen3-8b',endpoint:'https://edge-28.f.tensormesh.app',minEscrowFlop:'6',ready:true}
+ ]};
+ const list=parseMinerDirectory(payload,{decodeAddress:s=>s,encodeAddress:s=>s});
+ assert.equal(list.length,3);
+ assert.deepEqual(list.map(m=>m.model),['qwen/qwen3-8b','qwen/qwen3-14b','qwen/qwen3-4b']);
+ assert.equal(POLICY.spendCap,'5');
+});
+test('regression: model selection independent of offer availability with explicit escrow confirmation',()=>{
+ const js=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ assert.match(js,/modelChoice/);
+ assert.match(js,/const key=CHAT_MODELS\.join\('\|'\)/);
+ assert.doesNotMatch(js,/option\.disabled=!miners\.some/);
+ assert.match(js,/amountReady/);
+ assert.match(js,/Bạn cần tự quyết định mức ký quỹ|bạn cần tự quyết định mức ký quỹ/);
 });

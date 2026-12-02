@@ -2,7 +2,7 @@ import {connectToInjectedSubWallet} from './wallet-adapter.mjs';
 (()=>{'use strict';
 const $=id=>document.getElementById(id);
 const token=document.querySelector('meta[name="safechat-token"]')?.content;
-const state={wallet:null,ext:null,minerId:'',miners:[],activeChatId:null,signingId:null,busySigning:false,busySending:false,busyRefresh:false,lastChats:'',lastHistory:'',lastJob:'',mobilePanel:null,busyWallet:false,busyChat:false,recommended:null,scanningMiner:false,autoScanStarted:false,lastScanAt:0,locked:false,busyRecovery:false,manualMiner:false,missingMiner:false,timerStart:null,timerEnd:null,sessionRunning:false};
+const state={modelChoice:'',wallet:null,ext:null,minerId:'',miners:[],activeChatId:null,signingId:null,busySigning:false,busySending:false,busyRefresh:false,lastChats:'',lastHistory:'',lastJob:'',mobilePanel:null,busyWallet:false,busyChat:false,recommended:null,scanningMiner:false,autoScanStarted:false,lastScanAt:0,locked:false,busyRecovery:false,manualMiner:false,missingMiner:false,timerStart:null,timerEnd:null,sessionRunning:false};
 const short=(v,n=6)=>v&&v.length>n*2?v.slice(0,n)+'…'+v.slice(-n):v||'—';
 const stamp=n=>n?new Date(n).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}):'';
 function note(text,error=false){$('notice').textContent=text;$('notice').classList.toggle('error',error)}
@@ -54,40 +54,43 @@ window.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('signBox').hidden)c
 document.querySelectorAll('[data-prompt]').forEach(btn=>btn.addEventListener('click',()=>{
  $('prompt').value=btn.dataset.prompt||'';$('prompt').focus();
 }));
-const CHAT_MODELS=['qwen/qwen3-14b','qwen/qwen3-8b'];
+const CHAT_MODELS=['qwen/qwen3-14b','qwen/qwen3-8b','qwen/qwen3-4b','qwen/qwen3-1.7b'];
 function pickModelMiner(model,miners){
- const offers=miners.filter(m=>m.model===model);
- return offers.find(m=>m.id===state.recommended?.id&&m.miner===state.recommended?.miner)||offers.slice().sort((a,b)=>Number(a.minFlop)-Number(b.minFlop)||a.id.localeCompare(b.id))[0]||null;
+ const matches=miners.filter(m=>m.model===model);
+ return matches.find(m=>m.id===state.recommended?.id&&m.miner===state.recommended?.miner)||
+   matches.slice().sort((a,b)=>Number(a.minFlop)-Number(b.minFlop)||a.id.localeCompare(b.id))[0]||null;
 }
 function showMinerOptions(miners){
- const select=$('miner');
- let m=miners.find(x=>x.id===state.minerId&&CHAT_MODELS.includes(x.model));
- if(state.minerId&&!m){state.missingMiner=true;state.minerId='';}
- if(!m&&!state.manualMiner&&!state.missingMiner){
-  m=pickModelMiner('qwen/qwen3-8b',miners)||pickModelMiner('qwen/qwen3-14b',miners);
-  state.minerId=m?.id||'';
- }
- const key=CHAT_MODELS.map(model=>model+':'+miners.some(x=>x.model===model)).join('|');
+ const select=$('miner'),selected=state.modelChoice;
+ let m=selected?miners.find(x=>x.id===state.minerId&&x.model===selected):null;
+ if(selected&&!m){m=pickModelMiner(selected,miners);state.minerId=m?.id||''}
+ if(!selected)state.minerId='';
+ // Allow choosing a model even when the independent directory has no suitable miner.
+ const key=CHAT_MODELS.join('|');
  if(select.dataset.optionsKey!==key){
   select.dataset.optionsKey=key;select.replaceChildren();
-  const empty=make('option','','Chọn model');empty.value='';empty.hidden=true;select.append(empty);
+  const placeholder=make('option','','Chọn model');placeholder.value='';select.append(placeholder);
   for(const model of CHAT_MODELS){
-   const option=make('option','',model.split('/').at(-1));
-   option.value=model;option.disabled=!miners.some(x=>x.model===model);
-   option.title=option.disabled?'Chưa có miner phù hợp':'Có offer trong danh bạ';
-   select.append(option);
+   const option=make('option','',model.split('/').at(-1));option.value=model;select.append(option);
   }
  }
- select.value=m?.model||'';
- setText('modelBadge',m?m.model.split('/').at(-1):'Chọn model');
- select.title=m?m.miner+' · '+m.endpoint+' · tối thiểu '+m.minFlop+' FLOP':'Chọn model có miner khả dụng';
+ select.value=selected;
+ setText('modelBadge',selected?selected.split('/').at(-1)+(m?'':' · chưa có miner'):'Chọn model');
+ select.title=m?m.miner+' · '+m.endpoint+' · tối thiểu '+m.minFlop+' Test FLOP':
+   selected?'Đã chọn model nhưng chưa có miner khả dụng':'Chọn model để xem miner và mức ký quỹ';
 }
 $('miner').onchange=e=>{
- state.manualMiner=true;state.missingMiner=false;
- const m=pickModelMiner(e.target.value,state.miners);
+ state.modelChoice=CHAT_MODELS.includes(e.target.value)?e.target.value:'';
+ state.manualMiner=!!state.modelChoice;state.missingMiner=false;
+ const m=state.modelChoice?pickModelMiner(state.modelChoice,state.miners):null;
  state.minerId=m?.id||'';
  showMinerOptions(state.miners);
- if(m)note(m.model.split('/').at(-1)+' · tối thiểu '+m.minFlop+' FLOP.');
+ if(m){
+  if(!Number.isFinite(Number($('amount').value))||Number($('amount').value)<Number(m.minFlop)){
+   $('amount').value=m.minFlop;
+   note('Đã điền mức ký quỹ tối thiểu '+m.minFlop+' Test FLOP của '+state.modelChoice.split('/').at(-1)+'. Chưa ký hoặc chuyển FLOP; hãy kiểm tra trước khi gửi.');
+  }else note('Model '+m.model.split('/').at(-1)+' · ký quỹ tối thiểu '+m.minFlop+' Test FLOP.');
+ }else note('Đã chọn '+(state.modelChoice.split('/').at(-1)||'model')+', nhưng chưa có miner phù hợp. Chưa thể thanh toán.',true);
  void refresh();
 };
 async function scanMiner(){
@@ -275,7 +278,7 @@ async function send(){
   if(prompt.length>1000)throw Error('Tối đa 1.000 ký tự mỗi prompt.');
   const miner=state.miners.find(m=>m.id===minerId);
   if(!miner)throw Error('Không có miner phù hợp hiện tại. Kiểm tra trạng thái danh bạ.');
-  if(!/^(0|[1-9]\d{0,2})(?:\.\d{1,6})?$/.test(flop)||Number(flop)<.01||Number(flop)>2)throw Error('Escrow phải nằm trong 0,01–2 Test FLOP.');
+  if(!/^(0|[1-9]\d{0,2})(?:\.\d{1,6})?$/.test(flop)||Number(flop)<.01||Number(flop)>5)throw Error('Escrow phải nằm trong 0,01–5 Test FLOP.');
   if(Number(flop)<Number(miner.minFlop))throw Error('Escrow nhỏ hơn mức tối thiểu miner công bố: '+miner.minFlop+' FLOP.');
   const text=['Bạn sẽ mở một phiên inference THẬT trên Testnet.','Miner: '+miner.miner,'Model: '+miner.model,'Endpoint: '+miner.endpoint,'Escrow tối đa: '+flop+' Test FLOP','Miner có thể đọc prompt. Mỗi lần gửi tốn phí riêng.','Tiếp tục và duyệt chữ ký trong SubWallet?'].join('\n');
   if(!confirm(text))return;
@@ -289,6 +292,7 @@ async function send(){
  finally{state.busySending=false;await refresh()}
 }
 $('send').onclick=send;
+$('amount').addEventListener('input',()=>void refresh());
 $('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}});
 $('sign').onclick=async()=>{
  if(state.busySigning||state.signingId===null)return;
@@ -468,13 +472,20 @@ function renderState(s){
  $('signBox').hidden=!s.pending;
  if(s.pending)setText('signInfo',(s.recovering?'Recovery: computeChannel.timeout (không mở channel mới)\n':'')+'Loại: '+s.pending.kind+'\nTài khoản: '+s.pending.address+'\nNội dung rút gọn: '+s.pending.preview+'\nHãy kiểm tra chi tiết và mạng trong SubWallet trước khi ký.');
  const running=SESSION_ACTIVE.includes(job?.stage)||!!s.pending||state.busySending||!!s.recovering||state.busyRecovery;
+ const picked=state.miners.find(m=>m.id===state.minerId);
+ const amount=Number($('amount').value);
+ const amountReady=Number.isFinite(amount)&&amount>=0.01&&amount<=5&&!!picked&&amount>=Number(picked.minFlop);
  const reason=s.locked?'Phiên cũ đang khóa thanh toán.'
    :running?'Phiên đang xử lý · Không mở thêm giao dịch.'
    :s.error||!s.block?'RPC chưa sẵn sàng · Chưa thể gửi.'
    :!s.wallet?'Kết nối SubWallet Testnet để tiếp tục.'
-   :s.minerDirectory?.error||!state.miners.length?'Chưa có miner khả dụng.'
-   :!state.minerId?'Chọn model để gửi.':'Sẵn sàng · Mỗi tin nhắn cần ký trong SubWallet.';
- const ready=!s.locked&&!running&&!s.error&&!!s.block&&!!s.wallet&&!s.minerDirectory?.error&&state.miners.length>0&&!!state.minerId;
+   :s.minerDirectory?.error||!state.miners.length?'Danh bạ hiện chưa có miner phù hợp dưới 5 Test FLOP. Bạn vẫn chọn được model và có thể làm mới.'
+   :!state.modelChoice?'Chọn model để xem miner và ký quỹ tối thiểu.'
+   :!picked?'Model đã chọn nhưng chưa có miner phù hợp lúc này.'
+   :!amountReady?'Escrow chưa đủ. Miner yêu cầu tối thiểu '+picked.minFlop+' FLOP; bạn cần tự quyết định mức ký quỹ.'
+   :'Sẵn sàng · Mỗi tin nhắn cần xác nhận riêng trong SubWallet.';
+ const ready=!s.locked&&!running&&!s.error&&!!s.block&&!!s.wallet&&!s.minerDirectory?.error&&
+   state.miners.length>0&&!!state.modelChoice&&!!state.minerId&&amountReady;
  $('send').disabled=!ready;
  $('prompt').disabled=!!s.locked||running;
  $('miner').disabled=running||!!s.locked;

@@ -1,10 +1,10 @@
 import net from 'node:net';
-export const POLICY=Object.freeze({genesis:'0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800',rpc:'wss://testnet.flop.network',indexer:'https://flop.tensormesh.app',host:'127.0.0.1',port:8789,maxTokens:512,maxDurationSeconds:1200,spendCap:'2'});
+export const POLICY=Object.freeze({genesis:'0x918abd58fb16306b30ef3886514cfaebffecb4de43e82b6f8ec4795c43cfd800',rpc:'wss://testnet.flop.network',indexer:'https://flop.tensormesh.app',host:'127.0.0.1',port:8789,maxTokens:512,maxDurationSeconds:1200,spendCap:'5'});
 export function rawFlop(input){
  const s=String(input??'');
  if(!/^(0|[1-9]\d{0,2})(?:\.\d{1,6})?$/.test(s))throw Error('Invalid amount (up to 6 decimals)');
  const [a,b='']=s.split('.'),micro=BigInt(a)*1000000n+BigInt((b+'000000').slice(0,6));
- if(micro<10000n||micro>2000000n)throw Error('Allowed amount: 0.01–2 Test FLOP');
+ if(micro<10000n||micro>5000000n)throw Error('Allowed amount: 0.01–5 Test FLOP');
  return micro*1000000000000n;
 }
 export function cleanPrompt(p){
