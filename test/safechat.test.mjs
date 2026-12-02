@@ -9,7 +9,7 @@ import {POLICY,rawFlop,cleanPrompt,httpsEndpoint,validateMiners} from '../src/po
 import {createEngine} from '../src/engine.mjs';
 import {createLocalServer} from '../src/http.mjs';
 import {connectToInjectedSubWallet,isSubstrateAccount} from '../public/wallet-adapter.mjs';
-import {parseMinerDirectory,createMinerDiscovery} from '../src/miners.mjs';
+import {parseMinerDirectory,createMinerDiscovery,diagnoseMinerDirectory,missingMinerExplanation} from '../src/miners.mjs';
 const ADDR='5CuBAL9iwTyt15ZQA61oL9de2wZHzTmyCXTDkUjKhMdEhkvQ';
 const CID='0x'+'9a'.repeat(32);
 const miner={id:'public-1',label:'Demo public candidate',miner:ADDR,model:'qwen/qwen3-1.7b',endpoint:'https://no201.flopnode202.shop',minFlop:'0.35'};
@@ -531,4 +531,30 @@ test('model selector exposes only Qwen3-14B and Qwen3-8B and pins the exact offe
  assert.match(js,/if\(!m&&!state\.manualMiner&&!state\.missingMiner\)/);
  assert.match(js,/const m=pickModelMiner\(e\.target\.value,state\.miners\)/);
  assert.match(js,/minerId=state\.minerId,flop=/);
+});
+
+
+test('miner diagnostic explains expensive or disallowed offers without permitting payment',()=>{
+ const candidate='5GpF3ztimbYePQTQymbnjr6VKhkpYbphggmkLVPEm4dydDaK';
+ const input={data:[
+  {miner:candidate,model:'qwen/qwen3-8b',endpoint:'https://edge-24.f.tensormesh.app',minEscrowFlop:3.5},
+  {miner:candidate,model:'qwen/qwen3-8b',endpoint:'https://m4.flop.outcrop.vc',minEscrowFlop:0.9},
+  {miner:candidate,model:'bad/model',endpoint:'https://edge-24.f.tensormesh.app',minEscrowFlop:0.8}
+ ]};
+ const context={decodeAddress:s=>s,encodeAddress:s=>s};
+ const report=diagnoseMinerDirectory(input,context);
+ assert.equal(report.seen,3);
+ assert.equal(report.modelMatches,2);
+ assert.equal(report.overCap,1);
+ assert.equal(report.lowestOverCap,'3.5');
+ assert.equal(report.blockedHost,1);
+ assert.equal(report.eligible,0);
+ assert.equal(parseMinerDirectory(input,context).length,0);
+ assert.match(missingMinerExplanation(input,context),/3.5 FLOP/);
+ assert.match(missingMinerExplanation(input,context),/no payment made/i);
+});
+test('no eligible offers report an actionable reason with no spending attempt',async()=>{
+ const context={decodeAddress:s=>s,encodeAddress:s=>s};
+ const directory=createMinerDiscovery({...context,fetchImpl:async()=>({ok:true,json:async()=>({data:[{miner:'5GpF3ztimbYePQTQymbnjr6VKhkpYbphggmkLVPEm4dydDaK',model:'qwen/qwen3-8b',endpoint:'https://edge-24.f.tensormesh.app',minEscrowFlop:3.5}]})})});
+ await assert.rejects(directory.load(true),/3.5 FLOP/);
 });

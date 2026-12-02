@@ -29,28 +29,30 @@ export function createEngine({sdk,api,decodeAddress,encodeAddress,miners,discove
  function switchChat(id){requireIdle();if(typeof id!=='string'||id.length>50)throw Error('Invalid chat ID');const t=threads.find(x=>x.id===id);if(!t)throw Error('Chat does not exist');threadId=t.id;history=t.history;job=t.job;return{id:t.id}}
  function deleteChat(id){requireIdle();if(typeof id!=='string'||id.length>50)throw Error('Invalid chat ID');const i=threads.findIndex(x=>x.id===id);if(i<0)throw Error('Chat does not exist');threads.splice(i,1);if(!threads.length)makeThread();else if(threadId===id){threadId=threads[0].id;history=threads[0].history;job=threads[0].job}return{ok:true}}
  resetThreads();
- let availableMiners=miners,minerError=null,minerCheckedAt=0,minerRefresh=null;
+ let availableMiners=miners,minerError=null,minerCheckedAt=0,minerRefresh=null,minerErrorAt=0;
  try{journal=JSON.parse(fs.readFileSync(journalFile,'utf8'))}catch{}
  const saveJournal=v=>{fs.mkdirSync(path.dirname(journalFile),{recursive:true,mode:0o700});const tmp=journalFile+'.new';fs.writeFileSync(tmp,JSON.stringify(v,null,2),{mode:0o600});fs.renameSync(tmp,journalFile);journal=v};
  async function refreshMiners(force=false,preferredId=null){
   if(!discoverMiners)return availableMiners;
   if(!force&&minerCheckedAt&&now()-minerCheckedAt<45000&&(!preferredId||availableMiners.some(m=>m.id===preferredId)))return availableMiners;
+  if(!force&&minerError&&minerErrorAt&&now()-minerErrorAt<45000)throw Error(minerError);
   if(minerRefresh){
    await minerRefresh;
    // /api/state may have started a cached status refresh just before Send.
    // A paid request MUST still request current offers, even in this race.
    const found=await discoverMiners(force,preferredId);
    if(!Array.isArray(found)||!found.length)throw Error('No usable miner currently advertised');
-   availableMiners=found;minerError=null;minerCheckedAt=now();
+   availableMiners=found;minerError=null;minerErrorAt=0;minerCheckedAt=now();
    return availableMiners;
   }
   minerRefresh=(async()=>{
    try{
     const found=await discoverMiners(force,preferredId);
     if(!Array.isArray(found)||!found.length)throw Error('No usable miner currently advertised');
-    availableMiners=found;minerError=null;minerCheckedAt=now();return availableMiners;
+    availableMiners=found;minerError=null;minerErrorAt=0;minerCheckedAt=now();return availableMiners;
    }catch(e){
     minerError=String(e?.message||e).slice(0,200);
+    minerErrorAt=now();
     // Never spend from stale information if the directory cannot be verified.
     throw Error(minerError);
    }finally{minerRefresh=null}
