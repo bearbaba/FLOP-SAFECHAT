@@ -5,6 +5,46 @@ import {POLICY,validateMiners,rawFlop,httpsEndpoint} from './policy.mjs';
 // identity, calibration and signed receipts when runDirectSession actually starts.
 const allowedMinerHosts=['.f.tensormesh.app','.flopmesh.com'];
 const modelRank={'qwen/qwen3-8b':0,'qwen/qwen3-14b':1,'qwen/qwen3-4b':2,'qwen/qwen3-1.7b':3};
+
+/**
+ * Diagnose a non-official directory WITHOUT relaxing payment eligibility.
+ * Counts are observations, not verified miner identities or signed offers.
+ */
+export function diagnoseMinerDirectory(json,{decodeAddress,encodeAddress}){
+ if(!Array.isArray(json?.data))return {sourceValid:false,seen:0,modelMatches:0,overCap:0,blockedHost:0,eligible:0,lowestOverCap:null};
+ const counts={sourceValid:true,seen:json.data.length,modelMatches:0,overCap:0,blockedHost:0,eligible:0,lowestOverCap:null};
+ let minimum=null;
+ for(const row of json.data.slice(0,250)){
+  try{
+   if(!row||!Object.hasOwn(modelRank,row.model))continue;
+   if(typeof row.miner!=='string'||encodeAddress(decodeAddress(row.miner),42)!==row.miner)continue;
+   counts.modelMatches++;
+   const endpoint=httpsEndpoint(row.endpoint);
+   const host=new URL(endpoint).hostname.toLowerCase();
+   if(!allowedMinerHosts.some(suffix=>host.endsWith(suffix))){counts.blockedHost++;continue}
+   const raw=row.minEscrowFlop??row.min_escrow_flop;
+   const value=typeof raw==='string'?raw:(typeof raw==='number'&&Number.isFinite(raw)?String(raw):'');
+   if(!/^(0|[1-9]\d{0,5})(?:\.\d{1,6})?$/.test(value))continue;
+   const [whole,partial='']=value.split('.');
+   const micros=BigInt(whole)*1000000n+BigInt(partial.padEnd(6,'0'));
+   if(micros>2000000n){
+    counts.overCap++;
+    if(minimum===null||micros<minimum){minimum=micros;counts.lowestOverCap=value}
+    continue;
+   }
+   if(micros>=10000n)counts.eligible++;
+  }catch{/* Untrusted input is never treated as an offer. */}
+ }
+ return counts;
+}
+export function missingMinerExplanation(json,context){
+ const c=diagnoseMinerDirectory(json,context);
+ if(!c.sourceValid)return 'Miner directory format not verified';
+ if(c.overCap)return 'No miner within 2 FLOP cap: '+c.overCap+' listed offer(s) exceed 2 FLOP (lowest '+c.lowestOverCap+' FLOP). Metadata not verified; no payment made.';
+ if(c.blockedHost)return 'No eligible miner: '+c.blockedHost+' listed endpoint(s) are outside the approved host policy. No payment made.';
+ return 'No eligible miner from this directory: '+c.modelMatches+' matching account/model entries, none passed all spend and endpoint checks. No payment made.';
+}
+
 export function parseMinerDirectory(json,{decodeAddress,encodeAddress},{preferredId=null}={}){
  if(!json||!Array.isArray(json.data))throw Error('Miner directory response is invalid');
  if(json.data.length>250)throw Error('Unexpected miner directory size');
@@ -59,7 +99,7 @@ export function createMinerDiscovery({decodeAddress,encodeAddress,fetchImpl=fetc
     if(!response.ok)throw Error('Miner directory unavailable: HTTP '+response.status);
     const json=await response.json();
     const result=parseMinerDirectory(json,{decodeAddress,encodeAddress},{preferredId});
-    if(!result.length)throw Error('No eligible miner currently offers sessions within the spending cap');
+    if(!result.length)throw Error(missingMinerExplanation(json,{decodeAddress,encodeAddress}));
     cacheRaw=json;expires=clock()+45000;
     return json;
    })();
@@ -69,7 +109,7 @@ export function createMinerDiscovery({decodeAddress,encodeAddress,fetchImpl=fetc
   // Re-parse *after* the shared network request for this caller's preferred
   // miner even if the request was initiated by a separate status refresh.
   const candidates=parseMinerDirectory(raw,{decodeAddress,encodeAddress},{preferredId});
-  if(!candidates.length)throw Error('No eligible miner currently offers sessions within the spending cap');
+  if(!candidates.length)throw Error(missingMinerExplanation(json,{decodeAddress,encodeAddress}));
   return candidates;
  }
  return{load};
