@@ -438,10 +438,10 @@ function renderState(s){
  setText('wallet',s.wallet||'Not connected');setText('headerWallet',s.wallet?short(s.wallet,5):'Connect Wallet');
  renderWalletConnection(s);
  setText('block',s.block||'—');setText('sidebarBlock',s.block||'—');
- setText('sidebarMinerCount',s.minerDirectory?.error?'Unavailable':state.miners.length);
+ setText('sidebarMinerCount',s.minerDirectory?.error?'0 eligible':state.miners.length);
  $('netDot').classList.toggle('muted',!!s.error);
  const mInfo=s.minerDirectory;
- setText('minerInfo',mInfo?.error?'Miner directory error: '+mInfo.error:
+ setText('minerInfo',mInfo?.error?'Miner status: '+mInfo.error:
   state.miners.length+' candidate miners from '+(mInfo?.source||'independent directory')+'. Not official. Verify the miner, model and signing details.');
  showMinerOptions(state.miners);
  renderChats(s.chats||[],s.activeChatId);
@@ -472,7 +472,7 @@ function renderState(s){
    :running?'Phiên đang xử lý · Không mở thêm giao dịch.'
    :s.error||!s.block?'RPC chưa sẵn sàng · Chưa thể gửi.'
    :!s.wallet?'Kết nối SubWallet Testnet để tiếp tục.'
-   :s.minerDirectory?.error||!state.miners.length?'Chưa có miner khả dụng.'
+   :s.minerDirectory?.error||!state.miners.length?(s.minerDirectory?.error?'Miner chưa đủ điều kiện: '+s.minerDirectory.error:'Chưa có miner khả dụng.')
    :!state.minerId?'Chọn model để gửi.':'Sẵn sàng · Mỗi tin nhắn cần ký trong SubWallet.';
  const ready=!s.locked&&!running&&!s.error&&!!s.block&&!!s.wallet&&!s.minerDirectory?.error&&state.miners.length>0&&!!state.minerId;
  $('send').disabled=!ready;
