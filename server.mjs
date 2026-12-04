@@ -8,6 +8,7 @@ import {createLocalServer} from './src/http.mjs';
 import {createMinerDiscovery} from './src/miners.mjs';
 import {createCombinedDiscovery} from './src/combined-discovery.mjs';
 import {createOfferRunner} from './src/offer-runner.mjs';
+import {createReadyDirectory,makeReadOnlyProbe} from './src/ready-directory.mjs';
 import {createDirectSessionRuntime} from './node_modules/@flop-labs/sdk/dist/compute-channel/direct-session-chain.js';
 import {fetchProvenSessionInfo} from './node_modules/@flop-labs/sdk/dist/compute-channel/peer-info.js';
 import {verifyMinerEndpointAd} from './node_modules/@flop-labs/sdk/dist/miner-admission.js';
@@ -33,8 +34,11 @@ const miners=validateMiners(JSON.parse(fs.readFileSync('config/miners.json','utf
 for(const m of miners){if(encodeAddress(decodeAddress(m.miner),42)!==m.miner)throw Error('Invalid Testnet miner account in config: '+m.id)}
 const tensor=createMinerDiscovery({decodeAddress,encodeAddress});
 const directory=createCombinedDiscovery({api:chain,tensor,decodeAddress,encodeAddress});
-const safeSdk={...sdk,runDirectSession:createOfferRunner({runDirectSession:sdk.runDirectSession,createRuntime:createDirectSessionRuntime,verifyAd:verifyMinerEndpointAd,fetchInfo:fetchProvenSessionInfo,channelId:channelIdV1,decodeAddress})};
-const engine=createEngine({sdk:safeSdk,api:chain,decodeAddress,encodeAddress,miners,discoverMiners:directory.load,journalFile:path.resolve('.local/session-journal.json')});
+const adapter={createRuntime:createDirectSessionRuntime,verifyAd:verifyMinerEndpointAd,fetchInfo:fetchProvenSessionInfo,channelId:channelIdV1,decodeAddress};
+const safeSdk={...sdk,runDirectSession:createOfferRunner({...adapter,runDirectSession:sdk.runDirectSession})};
+const readOnly=createOfferRunner({...adapter,runDirectSession:async()=>({preflight:true})});
+const readyDirectory=createReadyDirectory({directory,probe:makeReadOnlyProbe({run:readOnly,api:chain})});
+const engine=createEngine({sdk:safeSdk,api:chain,decodeAddress,encodeAddress,miners,discoverMiners:readyDirectory.load,journalFile:path.resolve('.local/session-journal.json')});
 const token=crypto.randomBytes(24).toString('hex');
 const server=createLocalServer(engine,token);
 server.listen(POLICY.port,POLICY.host,()=>{
