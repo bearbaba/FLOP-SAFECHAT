@@ -74,11 +74,12 @@ test('crashed/unresolved session stops subsequent spends',async()=>{
 });
 test('localhost HTTP enforces host+origin+random token+JSON; denies seed routes',async(t)=>{
  const {engine}=fixture();const token=crypto.randomBytes(24).toString('hex');
- const server=createLocalServer(engine,token);await new Promise(resolve=>server.listen(POLICY.port,'127.0.0.1',resolve));t.after(()=>server.close());
- const base='http://127.0.0.1:'+POLICY.port;
+ const server=createLocalServer(engine,token);await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>server.close());
+ const port=server.address().port;
+ const base='http://127.0.0.1:'+port;
  const req=(p,opts={})=>fetch(base+p,opts);
  assert.equal((await req('/api/state')).status,403);
- const wrongHost=await new Promise((resolve,reject)=>{http.get({hostname:'127.0.0.1',port:POLICY.port,path:'/api/state',headers:{host:'attacker.example','x-safechat-token':token}},r=>{r.resume();r.on('end',()=>resolve(r.statusCode))}).on('error',reject)});assert.equal(wrongHost,403);
+ const wrongHost=await new Promise((resolve,reject)=>{http.get({hostname:'127.0.0.1',port,path:'/api/state',headers:{host:'attacker.example','x-safechat-token':token}},r=>{r.resume();r.on('end',()=>resolve(r.statusCode))}).on('error',reject)});assert.equal(wrongHost,403);
  assert.equal((await req('/api/wallet/import-phrase',{method:'POST',headers:{origin:base,'x-safechat-token':token,'content-type':'application/json'},body:JSON.stringify({phrase:'secret'})})).status,404);
  assert.equal((await req('/api/connect',{method:'POST',headers:{origin:'https://evil.example','x-safechat-token':token,'content-type':'application/json'},body:JSON.stringify({address:ADDR})})).status,403);
  const ok=await req('/api/connect',{method:'POST',headers:{origin:base,'x-safechat-token':token,'content-type':'application/json'},body:JSON.stringify({address:ADDR})});assert.equal(ok.status,200);
