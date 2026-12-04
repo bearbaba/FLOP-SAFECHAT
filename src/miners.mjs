@@ -12,7 +12,7 @@ export function parseMinerDirectory(json,{decodeAddress,encodeAddress},{preferre
  for(const raw of json.data){
   try{
    if(!raw||typeof raw!=='object'||!Object.hasOwn(modelRank,raw.model))continue;
-   if(raw.ready===false)continue; // Do not advertise explicitly unavailable miners.
+   if(raw.ready===false||raw.acceptingNow===false)continue; // Do not advertise explicitly unavailable or busy miners.
    if(typeof raw.miner!=='string'||encodeAddress(decodeAddress(raw.miner),42)!==raw.miner)continue;
    const endpoint=httpsEndpoint(raw.endpoint);
    const hostname=new URL(endpoint).hostname.toLowerCase();
