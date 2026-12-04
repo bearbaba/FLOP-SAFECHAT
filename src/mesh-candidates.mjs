@@ -3,7 +3,7 @@ import {httpsEndpoint} from './policy.mjs';
 const RAW=10n**18n;
 export const MESH='https://flopmesh.com';
 const allowedModels=new Set(['qwen/qwen3-14b','qwen/qwen3-8b','qwen/qwen3-4b','qwen/qwen3-1.7b']);
-export function selectMeshCandidates(rows,models,{finalizedBlock,budgetRaw=5n*RAW}){
+export function selectMeshCandidates(rows,models,{finalizedBlock,budgetRaw=5n*RAW,includeIndependentForInspection=false}){
  const identities=new Map();
  for(const m of models){
   const x=m?.['x-flop'];
@@ -20,7 +20,7 @@ export function selectMeshCandidates(rows,models,{finalizedBlock,budgetRaw=5n*RA
    const model=identities.get(modelHash+'|'+o.precision);
    if(!model)continue;
    const endpoint=httpsEndpoint(row.endpoint);
-   if(!/^m[0-9]+\.flopmesh\.com$/.test(new URL(endpoint).hostname))continue;
+   if(!includeIndependentForInspection&&!/^m[0-9]+\.flopmesh\.com$/.test(new URL(endpoint).hostname))continue;
    if(!/^\d+$/.test(String(o.minEscrow))||!/^\d+$/.test(String(o.expiry)))continue;
    const minimum=BigInt(o.minEscrow),expiry=BigInt(o.expiry);
    if(minimum<RAW/100n||minimum>budgetRaw||expiry<=BigInt(finalizedBlock)+30n)continue;
