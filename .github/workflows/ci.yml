@@ -22,3 +22,21 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
       - run: node --check server.mjs
       - run: node --check public/app.js
+  live-readiness:
+    if: github.head_ref == 'safechat-runtime-20261204'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Read-only Testnet readiness (public development address; no signing)
+        shell: bash
+        run: |
+          set -o pipefail
+          node scripts/preflight-check.mjs 5GrwvaEF5zXb26Fz9rcQpDWS64Ye3V6GGFij1txUsJ4BHP7K | tee readiness.log
+          grep -E '^PAYMENT_SENT: NO$' readiness.log
+          grep -E '^READY: [1-9][0-9]*$' readiness.log
