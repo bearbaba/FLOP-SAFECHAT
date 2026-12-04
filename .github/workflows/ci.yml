@@ -37,6 +37,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          node scripts/preflight-check.mjs 5GrwvaEF5zXb26Fz9rcQpDWS64Ye3V6GGFij1txUsJ4BHP7K | tee readiness.log
+          ADDRESS=$(node --input-type=module -e "import {encodeAddress,cryptoWaitReady} from '@polkadot/util-crypto'; await cryptoWaitReady(); console.log(encodeAddress(new Uint8Array(32).fill(42),42))")
+          node scripts/preflight-check.mjs "$ADDRESS" | tee readiness.log
           grep -E '^PAYMENT_SENT: NO$' readiness.log
           grep -E '^READY: [1-9][0-9]*$' readiness.log
