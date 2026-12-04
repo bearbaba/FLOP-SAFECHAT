@@ -6,6 +6,12 @@ import {POLICY,validateMiners} from './src/policy.mjs';
 import {createEngine} from './src/engine.mjs';
 import {createLocalServer} from './src/http.mjs';
 import {createMinerDiscovery} from './src/miners.mjs';
+import {createCombinedDiscovery} from './src/combined-discovery.mjs';
+import {createOfferRunner} from './src/offer-runner.mjs';
+import {createDirectSessionRuntime} from './node_modules/@flop-labs/sdk/dist/compute-channel/direct-session-chain.js';
+import {fetchProvenSessionInfo} from './node_modules/@flop-labs/sdk/dist/compute-channel/peer-info.js';
+import {verifyMinerEndpointAd} from './node_modules/@flop-labs/sdk/dist/miner-admission.js';
+import {channelIdV1} from './node_modules/@flop-labs/sdk/dist/compute-channel/transcript.js';
 import {connectPinnedRpc,connectionTimeout} from './src/rpc.mjs';
 
 if(Number(process.versions.node.split('.')[0])<22)throw Error('Node.js 22+ required');
@@ -25,13 +31,15 @@ try{
 if(!chain)process.exit(1);
 const miners=validateMiners(JSON.parse(fs.readFileSync('config/miners.json','utf8')));
 for(const m of miners){if(encodeAddress(decodeAddress(m.miner),42)!==m.miner)throw Error('Invalid Testnet miner account in config: '+m.id)}
-const directory=createMinerDiscovery({decodeAddress,encodeAddress});
-const engine=createEngine({sdk,api:chain,decodeAddress,encodeAddress,miners,discoverMiners:directory.load,journalFile:path.resolve('.local/session-journal.json')});
+const tensor=createMinerDiscovery({decodeAddress,encodeAddress});
+const directory=createCombinedDiscovery({api:chain,tensor,decodeAddress,encodeAddress});
+const safeSdk={...sdk,runDirectSession:createOfferRunner({runDirectSession:sdk.runDirectSession,createRuntime:createDirectSessionRuntime,verifyAd:verifyMinerEndpointAd,fetchInfo:fetchProvenSessionInfo,channelId:channelIdV1,decodeAddress})};
+const engine=createEngine({sdk:safeSdk,api:chain,decodeAddress,encodeAddress,miners,discoverMiners:directory.load,journalFile:path.resolve('.local/session-journal.json')});
 const token=crypto.randomBytes(24).toString('hex');
 const server=createLocalServer(engine,token);
 server.listen(POLICY.port,POLICY.host,()=>{
  console.log('FLOP SafeChat local server: http://127.0.0.1:'+POLICY.port+'/');
  console.log('Browser wallet only. NO seed phrase import. Spend cap: '+POLICY.spendCap+' Test FLOP per session.');
- console.log('Finding Testnet miner offers from a third-party directory. SDK validates registry identity and receipt.');
+ console.log('Finding Testnet candidates from TensorMesh and FLOPMesh. SDK preflight checks offer, endpoint and readiness before opening.');
  console.log('Signed offer required; no force-open fallback. Inspect every SubWallet signing request.');
 });
