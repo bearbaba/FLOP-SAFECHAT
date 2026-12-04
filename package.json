@@ -1,6 +1,6 @@
 {
   "name": "flop-safechat",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Noncustodial FLOP Testnet local inference client (experimental)",
@@ -14,7 +14,7 @@
     "rpc:check": "node scripts/rpc-check.mjs"
   },
   "dependencies": {
-    "@flop-labs/sdk": "0.14.0",
+    "@flop-labs/sdk": "0.15.0",
     "@polkadot/util-crypto": "14.0.3"
   }
 }

@@ -371,7 +371,7 @@ function renderSessionTracker(s){
  recoveryButton.hidden=!locked||SESSION_ACTIVE.includes(j?.stage)||!validChannel(prior?.channelId);
  recoveryButton.disabled=state.busyRecovery||!!s.recovering||!!s.pending;
  $('chatInterior').classList.toggle('session-visible',hasSession);
- state.timerStart=startedAt||null;state.timerEnd=(j?.stage==='settled'||j?.stage==='unresolved')?(j?.finishedAt||j?.stageUpdatedAt||Date.now()):null;
+ state.timerStart=startedAt||null;state.timerEnd=(['settled','unresolved','failed'].includes(j?.stage))?(j?.finishedAt||j?.stageUpdatedAt||Date.now()):null;
  $('panelElapsed').textContent=startedAt?moneyDuration((state.timerEnd||Date.now())-startedAt):'—';
  if(!hasSession)return;
  if(!wasVisible){
@@ -380,7 +380,8 @@ function renderSessionTracker(s){
  }
  const running=SESSION_ACTIVE.includes(j?.stage)||!!s.recovering;
  const settled=j?.stage==='settled';
- const failed=j?.stage==='unresolved'||(!j&&locked);
+ const refused=j?.stage==='failed';
+ const failed=refused||j?.stage==='unresolved'||(!j&&locked);
  panel.dataset.state=failed?'warning':settled?'success':'active';
  const events=new Set((j?.events||[]).map(x=>x.code));
  const channel=j?.receipt?.channelId||j?.channelId||s.journal?.channelId||null;
@@ -422,6 +423,7 @@ function renderSessionTracker(s){
  else if(j?.stage==='waiting-for-miner'){title='Đang chờ miner trả kết quả';subtitle='Đã có channel ID, nhưng chưa có receipt được xác minh hoặc settlement.'}
  else if(j?.stage==='settling'){title='Đang xử lý settlement';subtitle='SDK đã nhận kết quả có kiểm chứng; chưa xác nhận thanh toán xong.'}
  else if(settled){title=hasVoucher?'Đã quan sát Voucher tăng on-chain':'SDK đã trả kết quả settlement';subtitle=hasVoucher?'Voucher tăng +'+j.voucherDelta+'; kiểm tra trên Explorer.':'Voucher chưa được blockchain xác nhận tăng; kiểm tra Explorer.'}
+ else if(refused){title='Miner chưa vượt qua kiểm tra';subtitle='Không mở channel, không yêu cầu thanh toán.'}
  else if(failed){
   title='Phiên trước chưa xác định kết quả';
   subtitle=channelReady
@@ -429,6 +431,7 @@ function renderSessionTracker(s){
    :'Không có channel ID đã lưu. Không đủ bằng chứng để khẳng định phiên đã thanh toán hay thất bại.';
  }
  if(s.pending)alert='Đang chờ chữ ký. Không đóng cửa sổ, không gửi lại prompt; chỉ ký nếu đúng ví và mạng FLOP Testnet.';
+ else if(refused)alert=j.error||'Kiểm tra miner thất bại; không thanh toán.';
  else if(failed)alert='Phiên cũ chưa xác minh quyết toán. Gửi mới đã khóa để tránh trả phí trùng.';
  else if(running&&elapsed>20*60*1000)alert='Đã chờ trên 20 phút. Điều này không chứng minh phiên thất bại; hãy kiểm tra Explorer. Đừng gửi lại hoặc tự xóa khóa phiên.';
  else if(running)alert='Phiên đang chạy. Không gửi lại prompt hoặc đóng terminal cho đến khi có kết quả xác minh.';
@@ -448,13 +451,13 @@ function renderState(s){
  $('netDot').classList.toggle('muted',!!s.error);
  const mInfo=s.minerDirectory;
  setText('minerInfo',mInfo?.error?'Miner directory error: '+mInfo.error:
-  state.miners.length+' candidate miners from '+(mInfo?.source||'independent directory')+'. Not official. Verify the miner, model and signing details.');
+  state.miners.length+' readiness-checked miners from '+(mInfo?.source||'independent directory')+'. Not official. Verify the miner, model and signing details.');
  showMinerOptions(state.miners);
  renderChats(s.chats||[],s.activeChatId);
  renderSessionTracker(s);
  renderConversation(s.history||[],s.job,s.activeChatId,!!s.locked);
  const job=s.job;
- const stages={starting:'Preparing session',opening:'Opening payment channel','waiting-for-miner':'Waiting for miner',settling:'Settling session',settled:'Settlement reported',unresolved:'Session unresolved'};
+ const stages={starting:'Preparing session',opening:'Opening payment channel','waiting-for-miner':'Waiting for miner',settling:'Settling session',settled:'Settlement reported',unresolved:'Session unresolved',failed:'Preflight refused · no payment'};
  setText('session',s.pending?'Awaiting SubWallet signature':job?(stages[job.stage]||job.stage)+(job.error?' · '+job.error:''):s.locked?'Unresolved session from previous run':'No active session');
  let voucherMsg='Voucher changes are checked on FLOP Testnet after settlement. No Mainnet reward is guaranteed.';
  if(job?.stage==='settled'){
@@ -481,7 +484,7 @@ function renderState(s){
    :running?'Phiên đang xử lý · Không mở thêm giao dịch.'
    :s.error||!s.block?'RPC chưa sẵn sàng · Chưa thể gửi.'
    :!s.wallet?'Kết nối SubWallet Testnet để tiếp tục.'
-   :s.minerDirectory?.error||!state.miners.length?'Danh bạ hiện chưa có miner phù hợp dưới 5 Test FLOP. Bạn vẫn chọn được model và có thể làm mới.'
+   :s.minerDirectory?.error||!state.miners.length?'Chưa có miner vượt qua kiểm tra readiness trong ngân sách 5 Test FLOP. Có thể làm mới danh sách.'
    :!state.modelChoice?'Chọn model để xem miner và ký quỹ tối thiểu.'
    :!picked?'Model đã chọn nhưng chưa có miner phù hợp lúc này.'
    :!amountReady?'Escrow chưa đủ. Miner yêu cầu tối thiểu '+picked.minFlop+' FLOP; bạn cần tự quyết định mức ký quỹ.'
