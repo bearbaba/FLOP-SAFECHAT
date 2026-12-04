@@ -30,7 +30,7 @@ export function createOfferRunner({runDirectSession,createRuntime,verifyAd,fetch
    const response=await exactFetch(endpoint+'/.well-known/flop-miner-endpoint.json');
    if(!response.ok)throw Error('Miner endpoint advertisement HTTP '+response.status);
    const ad=await verifyAd(await response.json(),rt.genesisHash);
-   if(!ad||!sameAccount(ad.account,input.miner)||ad.endpoint!==endpoint||!eq(ad.enclaveKey,o.enclaveKey)||!eq(ad.genesisHash,rt.genesisHash)||!Number.isFinite(ad.issuedAtMs)||clock()-ad.issuedAtMs>600000||ad.issuedAtMs>clock()+30000)throw Error('Miner advertisement identity, key or freshness mismatch');
+   if(!ad||!sameAccount(ad.account,input.miner)||ad.endpoint!==endpoint||!eq(ad.enclaveKey,o.enclaveKey)||!eq(ad.genesisHash,rt.genesisHash)||!Number.isSafeInteger(Number(ad.issuedAtMs))||clock()-Number(ad.issuedAtMs)>600000||Number(ad.issuedAtMs)>clock()+30000)throw Error('Miner advertisement identity, key or freshness mismatch');
    // SDK verifies a fresh challenge against exact chain/account/enclave/model.
    const info=await fetchInfo(endpoint,{genesisHash:rt.genesisHash,account:decodeAddress(input.miner),minerAddress:input.miner,enclaveKey:o.enclaveKey,modelIdentity:identity},exactFetch,AbortSignal.timeout(15000),2);
    const model=info?.modelIdentity;
@@ -40,7 +40,7 @@ export function createOfferRunner({runDirectSession,createRuntime,verifyAd,fetch
     if(prop==='openChannelWithOffer')return async open=>{
      if(!eq(open.minerSignature,signed.minerSignature)||open.offer.nonce!==o.nonce||open.escrow!==input.maxFlop)throw Error('Selected offer changed');
      const id=channelId(rt.genesisHash,decodeAddress(rt.agentAddress),decodeAddress(input.miner),o.nonce);
-     await onPrepared({channelId:id}); // fsync/rename journal callback runs before chain submission
+     await onPrepared({channelId:id}); // atomic journal callback runs before chain submission
      submitted=true;
      return target.openChannelWithOffer(open);
     };
