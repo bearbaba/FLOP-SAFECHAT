@@ -37,3 +37,8 @@ test('arbitrary independent endpoint remains forbidden for paid runner',()=>{
  assert.throws(()=>allowedPaidEndpoint('https://no201.flopnode202.shop.evil.example'));
  assert.equal(allowedPaidEndpoint(endpoint),endpoint);
 });
+
+test('observed independent origins are candidates but lookalike and arbitrary hosts stay blocked',()=>{
+ for(const host of ['miner.anguschen.org','miner2.anguschen.org','miner.shachopra.xyz','miner12.flopturnriver.dev'])assert.equal(allowedPaidEndpoint('https://'+host),'https://'+host);
+ for(const url of ['https://miner.anguschen.org.evil.example','https://miner99.flopturnriver.dev','https://127.0.0.1','https://miner.shachopra.xyz:8443'])assert.throws(()=>allowedPaidEndpoint(url));
+});
