@@ -12,11 +12,11 @@ test('RPC uses a longer bounded timeout with the official Testnet genesis pin',a
  assert.equal(args[0],'wss://testnet.flop.network');
  assert.equal(args[1],undefined);
  assert.equal(args[2].expectedGenesisHash,POLICY.genesis);
- assert.equal(args[2].timeoutMs,45000);
- assert.equal(DEFAULT_RPC_TIMEOUT_MS,45000);
+ assert.equal(args[2].timeoutMs,60000);
+ assert.equal(DEFAULT_RPC_TIMEOUT_MS,60000);
 });
 test('RPC timeout override validates bounds',()=>{
- assert.equal(connectionTimeout({}),45000);
+ assert.equal(connectionTimeout({}),60000);
  assert.equal(connectionTimeout({FLOP_RPC_TIMEOUT_MS:'60000'}),60000);
  for(const value of ['10','9.5','0','200000','Infinity','NaN','60s','10000.01','-2']){
   assert.throws(()=>connectionTimeout({FLOP_RPC_TIMEOUT_MS:value}));
