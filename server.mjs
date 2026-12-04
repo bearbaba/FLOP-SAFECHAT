@@ -31,7 +31,7 @@ const token=crypto.randomBytes(24).toString('hex');
 const server=createLocalServer(engine,token);
 server.listen(POLICY.port,POLICY.host,()=>{
  console.log('FLOP SafeChat local server: http://127.0.0.1:'+POLICY.port+'/');
- console.log('Browser wallet only. NO seed phrase import. Spend cap: 2 Test FLOP per session.');
+ console.log('Browser wallet only. NO seed phrase import. Spend cap: '+POLICY.spendCap+' Test FLOP per session.');
  console.log('Finding Testnet miner offers from a third-party directory. SDK validates registry identity and receipt.');
- console.log('Spend cap: 2 Test FLOP; default miner listing can change. Inspect every SubWallet signing request.');
+ console.log('Signed offer required; no force-open fallback. Inspect every SubWallet signing request.');
 });
