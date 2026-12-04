@@ -44,20 +44,30 @@ export function createCombinedDiscovery({api,tensor,decodeAddress,encodeAddress,
    const result=await json(MESH+'/api/session-offers?'+query);
    return selectMeshCandidates(result.data,[m],{finalizedBlock:block,includeIndependentForInspection:true});
   }));
-  return results.flatMap(r=>r.status==='fulfilled'?r.value:[]);
+  const candidates=results.flatMap(r=>r.status==='fulfilled'?r.value:[]);
+  const failed=results.filter(r=>r.status==='rejected').length;
+  if(chosen.length===0||failed===chosen.length)throw Error('FLOPMesh model queries unavailable');
+  return {candidates,failed,queried:chosen.length};
  }
  async function load(force=false,preferredId=null){
   if(force&&flight){await flight.catch(()=>{});}
   if(force||!cached||clock()>=expires||preferredId&&!cached.tensor.some(m=>m.id===preferredId)){
    if(!flight){
     flight=Promise.allSettled([tensor.load(force,preferredId),mesh()]).then(([t,m])=>{
-     cached={tensor:t.status==='fulfilled'?t.value:[],mesh:m.status==='fulfilled'?m.value:[]};expires=clock()+30000;return cached;
+     cached={tensor:t.status==='fulfilled'?t.value:[],mesh:m.status==='fulfilled'?m.value.candidates:[],tensorError:t.status==='rejected'?String(t.reason?.message??t.reason).slice(0,120):null,meshError:m.status==='rejected'?String(m.reason?.message??m.reason).slice(0,120):null,meshFailed:m.status==='fulfilled'?m.value.failed:0};expires=clock()+30000;return cached;
     }).finally(()=>{flight=null});
    }
    await flight;
   }
   const result=mergeCandidates(cached?.tensor??[],cached?.mesh??[],{decodeAddress,encodeAddress},preferredId);
-  if(!result.length)throw Error('No eligible miner on TensorMesh/FLOPMesh within 5 FLOP');
+  if(!result.length){
+   const inspected=cached?.mesh?.length??0;
+   const approved=(cached?.mesh??[]).filter(m=>{try{allowedPaidEndpoint(m.endpoint);return true}catch{return false}}).length;
+   if(inspected&&!approved)throw Error('FLOPMesh: '+inspected+' offers within cap, all endpoints outside approved list. No payment.');
+   if(cached?.meshError)throw Error('FLOPMesh unavailable: '+cached.meshError+'; TensorMesh: '+(cached.tensorError??'no eligible candidate'));
+   if(cached?.meshFailed)throw Error('No usable miner; '+cached.meshFailed+' FLOPMesh model queries failed. No payment.');
+   throw Error('No usable offer: TensorMesh '+(cached?.tensor?.length??0)+', FLOPMesh '+inspected+' within cap, '+approved+' approved endpoints.');
+  }
   return result;
  }
  return{load};
