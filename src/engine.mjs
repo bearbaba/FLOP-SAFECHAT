@@ -214,7 +214,7 @@ export function createEngine({sdk,api,decodeAddress,encodeAddress,miners,discove
     job.stage='opening';event('session-opening');
     const res=await sdk.runDirectSession({api,signer:{address:account,signer},miner:m.miner,endpoint:m.endpoint,model:m.model,
       chat:{version:'flop.chat-turn.v2',model:m.model,messages:[{role:'system',content:'Answer clearly, accurately and safely.'},...history.slice(-10).map(({role,content})=>({role,content})),{role:'user',content}]},
-      maxTokens:POLICY.maxTokens,maxDurationSeconds:POLICY.maxDurationSeconds,maxFlop:escrow,via:'offer',indexerUrl:POLICY.indexer,
+      maxTokens:POLICY.maxTokens,maxDurationSeconds:POLICY.maxDurationSeconds,maxFlop:escrow,via:'offer',indexerUrl:m.indexerUrl??POLICY.indexer,
       beforeOpen:async method=>{if(!['openChannelWithOffer','openChannelWithProfiledOffer'].includes(method))throw Error('Signed miner offer required; force-open refused. Refresh offers before paying.')},
       onPrepared:async intent=>{job.channelId=typeof intent.channelId==='string'?intent.channelId:('0x'+Buffer.from(intent.channelId).toString('hex'));job.stage='waiting-for-miner';event('channel-prepared');saveJournal({...journal,channelId:job.channelId})},
       onVerified:async receipt=>{job.stage='settling';event('inference-verified');try{const raw=new TextDecoder().decode(receipt.output),data=JSON.parse(raw.slice(raw.indexOf('{')));job.reply=String(data?.content??data?.message?.content??data?.choices?.[0]?.message?.content??'').slice(0,12000)}catch{job.reply='Output verified; consult receipt for details.'}}
@@ -225,7 +225,7 @@ export function createEngine({sdk,api,decodeAddress,encodeAddress,miners,discove
     history.push({role:'user',content},{role:'assistant',content:job.reply||'[Không nhận được văn bản]',receipt:job.receipt});
     if(history.length>12){history=history.slice(-12);thread().history=history}
     thread().updatedAt=now();saveJournal(null);
-   }catch(e){job.error=String(e?.message||e).slice(0,500);job.stage='unresolved';job.finishedAt=now();event('session-unresolved');saveJournal({...journal,stage:'unresolved',channelId:job.channelId,error:job.error})}
+   }catch(e){job.error=String(e?.message||e).slice(0,500);job.finishedAt=now();if(e?.code==='SAFECHAT_PREFLIGHT_REFUSED'&&!job.channelId){job.stage='failed';event('preflight-refused');saveJournal(null)}else{job.stage='unresolved';event('session-unresolved');saveJournal({...journal,stage:'unresolved',channelId:job.channelId,error:job.error})}}
   })();
   return{ok:true,startedAt:job.startedAt};
  }
