@@ -22,7 +22,7 @@ try{
    const offers=await json(MESH+'/api/session-offers?'+query);
    if(!Array.isArray(offers.data))throw Error('Unexpected offer response');
    const rows=offers.data;
-   const eligible=selectMeshCandidates(rows,[m],{finalizedBlock:block});
+   const eligible=selectMeshCandidates(rows,[m],{finalizedBlock:block,includeIndependentForInspection:true});
    console.log(JSON.stringify({model:m.id,rows:rows.length,candidates:eligible.length,sample:rows.slice(0,3).map(r=>({expiry:r.offer?.expiry??null,minEscrow:r.offer?.minEscrow??null,endpoint:r.endpoint??null,signatureLength:typeof r.minerSignature==='string'?r.minerSignature.length:null,precision:r.offer?.precision??null,minerType:typeof(r.offer?.miner??r.miner)}))}));
    return eligible;
   }catch(e){console.log(JSON.stringify({model:m.id,error:e.message}));return []}
@@ -34,14 +34,9 @@ try{
   try{
    const result=await listDirectSessionOffers({api:readOnlyApi,indexerUrl:MESH,miner:c.miner,modelHash:Buffer.from(c.modelHash.slice(2),'hex'),precision:c.precision,maxFlop:5n*10n**18n});
    const matching=(result.offers??[]).some(r=>signatureHex(r.minerSignature)===c.signature);
-   let ad;
-   try{
-    const d=await json(c.endpoint+'/.well-known/flop-miner-endpoint.json');
-    ad={available:true,keys:Object.keys(d),nested:Object.fromEntries(Object.entries(d).filter(([,v])=>v&&typeof v==='object'&&!Array.isArray(v)).map(([k,v])=>[k,Object.keys(v)]))};
-   }catch(e){ad={available:false,error:e.message}}
-   console.log(JSON.stringify({miner:c.miner,model:c.model,endpoint:c.endpoint,minimumRaw:c.minimumRaw,expiry:c.expiry,verifiedOfferCount:result.offers?.length??0,exactSignatureMatch:matching,endpointAd:ad,paymentAllowed:false}));
+   console.log(JSON.stringify({miner:c.miner,model:c.model,endpoint:c.endpoint,minimumRaw:c.minimumRaw,expiry:c.expiry,verifiedOfferCount:result.offers?.length??0,exactSignatureMatch:matching,endpointStatus:'UNVERIFIED_METADATA',paymentAllowed:false}));
   }catch(e){console.log(JSON.stringify({miner:c.miner,model:c.model,error:e.message,paymentAllowed:false}))}
  }
- console.log('READ ONLY: endpoint ads and readiness require separate verification; no session opened.');
+ console.log('READ ONLY: no miner endpoint was contacted; endpoint authorization and readiness require separate verification; no session opened.');
 }catch(e){console.error('Discovery failed: '+e.message);process.exitCode=1}
 finally{await api?.disconnect?.()}
