@@ -138,8 +138,8 @@ export function createEngine({sdk,api,decodeAddress,encodeAddress,miners,discove
  function toFlop(raw){return (Number(raw/1000000000000n)/1e6).toFixed(6)}
  function normalize(address){if(typeof address!=='string'||address.length>80)throw Error('Invalid wallet');try{return encodeAddress(decodeAddress(address),42)}catch{throw Error('Wallet must be a valid SS58 account')}}
  function active(){return ['starting','opening','waiting-for-miner','settling'].includes(job?.stage)}
- function connect(address){requireIdle();const next=normalize(address);if(next!==wallet){resetThreads();minerCheckedAt=0;availableMiners=[];minerError=null}wallet=next;return {wallet}}
- function disconnect(){requireIdle();wallet=null;resetThreads();minerCheckedAt=0;availableMiners=[];return {ok:true}}
+ function connect(address){requireIdle();const next=normalize(address);if(next!==wallet){resetThreads();minerCheckedAt=0;availableMiners=discoverMiners?[]:miners;minerError=null}wallet=next;return {wallet}}
+ function disconnect(){requireIdle();wallet=null;resetThreads();minerCheckedAt=0;availableMiners=discoverMiners?[]:miners;return {ok:true}}
  function clearHistory(){requireIdle();const t=thread();t.history=[];t.job=null;t.title='Cuộc trò chuyện mới';t.updatedAt=now();history=t.history;job=null;return {ok:true}}
  async function status(){
   let balance=null,voucher=null,block=null,error=null;
