@@ -12,10 +12,23 @@ try{
  api=await connectPinnedRpc(connectFlopApi,{timeoutMs:connectionTimeout()});
  const head=await api.rpc.chain.getFinalizedHead();
  const block=(await api.rpc.chain.getHeader(head)).number.toString();
- const [models,offers]=await Promise.all([json('https://gateway.testnet.flop.network/v1/models'),json(MESH+'/api/session-offers?limit=100')]);
- if(!Array.isArray(models.data)||!Array.isArray(offers.data))throw Error('Unexpected discovery response');
- const candidates=selectMeshCandidates(offers.data,models.data,{finalizedBlock:block});
- console.log(JSON.stringify({finalizedBlock:block,models:models.data.filter(m=>m.id?.startsWith('qwen/')).map(m=>({id:m.id,identity:m['x-flop']?{hash:m['x-flop'].model_hash,precision:m['x-flop'].precision}:null})),candidates:candidates.length}));
+ const models=await json('https://gateway.testnet.flop.network/v1/models');
+ if(!Array.isArray(models.data))throw Error('Unexpected model response');
+ const supported=new Set(['qwen/qwen3-14b','qwen/qwen3-8b','qwen/qwen3-4b','qwen/qwen3-1.7b']);
+ const selected=models.data.filter(m=>supported.has(m.id)&&/^0x[0-9a-f]{64}$/i.test(m['x-flop']?.model_hash??''));
+ const groups=await Promise.all(selected.map(async m=>{
+  try{
+   const query=new URLSearchParams({model:m['x-flop'].model_hash,minExpiry:String(BigInt(block)+31n),limit:'100',offset:'0'});
+   const offers=await json(MESH+'/api/session-offers?'+query);
+   if(!Array.isArray(offers.data))throw Error('Unexpected offer response');
+   const rows=offers.data;
+   const eligible=selectMeshCandidates(rows,[m],{finalizedBlock:block});
+   console.log(JSON.stringify({model:m.id,rows:rows.length,candidates:eligible.length,sample:rows.slice(0,3).map(r=>({expiry:r.offer?.expiry??null,minEscrow:r.offer?.minEscrow??null,endpoint:r.endpoint??null,signatureLength:typeof r.minerSignature==='string'?r.minerSignature.length:null,precision:r.offer?.precision??null,minerType:typeof(r.offer?.miner??r.miner)}))}));
+   return eligible;
+  }catch(e){console.log(JSON.stringify({model:m.id,error:e.message}));return []}
+ }));
+ const candidates=groups.flat().sort((a,b)=>BigInt(a.minimumRaw)<BigInt(b.minimumRaw)?-1:BigInt(a.minimumRaw)>BigInt(b.minimumRaw)?1:0);
+ console.log(JSON.stringify({finalizedBlock:block,candidates:candidates.length}));
  const readOnlyApi=FlopClient.fromApiReadOnly(api).api;
  for(const c of candidates.slice(0,3)){
   try{
