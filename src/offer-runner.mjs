@@ -1,9 +1,15 @@
 import {httpsEndpoint} from './policy.mjs';
 import {signatureHex} from './mesh-candidates.mjs';
-// Only known provider origins; discovery of arbitrary domains is inspection-only.
+// Explicit origins observed in live directory diagnostics. These are candidates,
+// not trusted miners: each must pass a fresh SDK offer and readiness check.
+const observedHosts=new Set([
+ 'no201.flopnode202.shop','miner.anguschen.org','miner2.anguschen.org',
+ 'miner.shachopra.xyz','miner2.flopturnriver.dev','miner12.flopturnriver.dev',
+ 'miner13.flopturnriver.dev','m2.flop.outcrop.vc','m10.gpupark.xyz','m14.gpupark.xyz'
+]);
 export function allowedPaidEndpoint(value){
  const endpoint=httpsEndpoint(value),host=new URL(endpoint).hostname;
- if(host==='no201.flopnode202.shop'||/^m[0-9]+\.flopmesh\.com$/.test(host)||/^edge-[0-9]+\.f\.tensormesh\.app$/.test(host))return endpoint;
+ if(observedHosts.has(host)||/^m[0-9]+\.flopmesh\.com$/.test(host)||/^edge-[0-9]+\.f\.tensormesh\.app$/.test(host))return endpoint;
  throw Error('Miner endpoint is not in the approved provider list');
 }
 const hex=v=>signatureHex(v);
