@@ -3,10 +3,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {POLICY} from './policy.mjs';
+import {createGatewayClient} from './gateway-client.mjs';
 const ROOT=path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC=path.resolve(ROOT,'../public');
 
-export function createLocalServer(engine,token){
+export function createLocalServer(engine,token,{gateway=createGatewayClient(),gatewayOnly=false}={}){
  if(!/^[0-9a-f]{48}$/.test(token))throw Error('Token must be 24 random bytes hex');
  const failure=(res,code,msg)=>json(res,code,{error:msg});
  const server=http.createServer(async(req,res)=>{
@@ -17,6 +18,15 @@ export function createLocalServer(engine,token){
   try{
    if(!['127.0.0.1:'+port,'localhost:'+port].includes(String(req.headers.host)))return failure(res,403,'Wrong host');
    const url=new URL(req.url,'http://local');
+   if((url.pathname==='/gateway'||(gatewayOnly&&url.pathname==='/'))&&req.method==='GET'){
+    const content=fs.readFileSync(path.join(PUBLIC,'gateway.html'),'utf8').replace('__TOKEN__',token);
+    res.setHeader('Content-Security-Policy',"default-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'self'; script-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'");
+    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(content);
+   }
+   if(url.pathname==='/gateway.js'&&req.method==='GET'){
+    res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8'});return res.end(fs.readFileSync(path.join(PUBLIC,'gateway.js')));
+   }
+   if(gatewayOnly&&!url.pathname.startsWith('/api/gateway/'))return failure(res,404,'Gateway-only mode');
    if(url.pathname==='/'&&req.method==='GET'){
     const content=fs.readFileSync(path.join(PUBLIC,'index.html'),'utf8').replace('__TOKEN__',token);
     res.setHeader('Content-Security-Policy',"default-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'self'; img-src 'self'; script-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'");
@@ -43,6 +53,8 @@ export function createLocalServer(engine,token){
    const body=await readJson(req);
    let out;
    switch(url.pathname){
+    case '/api/gateway/models':out=await gateway.models(body);break;
+    case '/api/gateway/chat':out=await gateway.chat(body);break;
     case '/api/connect':out=engine.connect(body.address);break;
     case '/api/disconnect':out=engine.disconnect();break;
     case '/api/history/clear':out=engine.clearHistory();break;

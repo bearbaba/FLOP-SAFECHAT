@@ -115,6 +115,10 @@ Không gửi lại prompt trong khi có channel chưa xác minh. Tự đối chi
 
 Khi chưa hoàn tất kiểm tra end-to-end và rà soát bảo mật, đây là bản dành cho phát triển/đánh giá, **không phải hướng dẫn yêu cầu cộng đồng chi tiêu Test FLOP**.
 
-## Thử nghiệm mailbox chính thức — 06/12/2026
+## V0.3: Chat qua API chính thức — 06/12/2026
 
-Ưu tiên signed offer từ `https://mailbox.testnet.flop.network/api/session-offers`; giữ nguồn FLOPMesh/TensorMesh như nguồn cộng đồng, không coi listing là readiness. Nếu route advertisement trực tiếp trả 401/403/404, thử GET công khai `/api/endpoint-ads?miner=...` trên mailbox (route đọc này chưa được xác nhận live). Chỉ sử dụng ad qua xác minh chữ ký, genesis, miner, HTTPS origin, enclave key và độ mới, sau đó xác minh `/session/info-proof`. Không thử token, không vượt xác thực, không force-open. Nếu không có bằng chứng hợp lệ, không mở channel. Test giả lập không xác nhận miner thật; chạy `node scripts/preflight-check.mjs <dia-chi-cong-khai>` để kiểm tra không ký/không thanh toán.
+- Direct Wallet Chat vẫn dùng signed offer và proof đầy đủ. Worker HTTP 401/403 là giới hạn truy cập; không vượt xác thực. Route thử nghiệm mailbox endpoint-ads đã trả 404 trong CI live và bị loại bỏ.
+- Free broker và Gateway key cá nhân: trong SafeChat chọn AI Chat · Free / Gateway hoặc chạy độc lập `node scripts/gateway-chat.mjs` rồi mở http://127.0.0.1:8790/. Không cần RPC hoặc SubWallet cho hai chế độ API.
+- Lấy free API key tại https://broker.testnet.flop.network/; gateway key cá nhân lấy qua https://chat.flop.network/. Nhập key trực tiếp trên localhost, không gửi key cho người khác. Key chỉ truyền đến origin chính thức cố định; không lưu disk, không tự retry.
+- Free broker không tiêu FLOP ví. Gateway allowance riêng, không tự xác nhận spend ví/Voucher. Nạp/rút wallet-paid và xác minh settlement sử dụng giao diện chính thức; SafeChat chưa tự ký hoặc chuyển tiền.
+- Tài liệu: https://docs.flop.network/docs/send-to-specific-miner và https://docs.flop.network/docs/agent-integration.

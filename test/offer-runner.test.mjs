@@ -43,9 +43,8 @@ test('observed independent origins are candidates but lookalike and arbitrary ho
  for(const url of ['https://miner.anguschen.org.evil.example','https://miner99.flopturnriver.dev','https://127.0.0.1','https://miner.shachopra.xyz:8443'])assert.throws(()=>allowedPaidEndpoint(url));
 });
 
-test('401 falls back only to a cryptographically checked public mailbox advertisement',async()=>{
- const f=fixture({adStatus:401});await f.invoke();assert.deepEqual(f.log,['ad','mailbox','proof','journal','submit']);
- for(const cfg of [{adStatus:401,mailboxStatus:404},{adStatus:401,mailboxBad:true},{adStatus:401,badAd:true}]){
-  const x=fixture(cfg);await assert.rejects(x.invoke(),{code:'SAFECHAT_PREFLIGHT_REFUSED'});assert.ok(!x.log.includes('submit'));assert.ok(!x.log.includes('journal'));
+test('protected worker 401/403 fails closed without alternate authentication or payment',async()=>{
+ for(const adStatus of [401,403]){
+  const f=fixture({adStatus});await assert.rejects(f.invoke(),/protected worker/);assert.deepEqual(f.log,['ad']);
  }
 });
