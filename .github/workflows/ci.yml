@@ -23,7 +23,7 @@ jobs:
       - run: node --check server.mjs
       - run: node --check public/app.js
   live-readiness:
-    if: github.head_ref == 'safechat-runtime-20261204'
+    if: github.head_ref == 'safechat-runtime-20261204' || github.head_ref == 'safechat-v03-mailbox'
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
