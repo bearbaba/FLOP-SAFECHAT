@@ -11,7 +11,7 @@ Independent local-first FLOP Testnet inference client under the bearbaba GitHub 
 - Server-side hard cap of 5 Test FLOP (initial input 0.95) escrow per session. Selecting a model NEVER changes the user-entered escrow. If it is below the miner's minimum the send action remains disabled, and the user can manually adjust it; no transaction is signed without SubWallet approval. Entire escrow can be paid; no guarantee of refund.
 - FLOP Testnet genesis pinned; one session at a time, with synchronous reservation before asynchronous balance checks.
 - Local-only HTTP server binds 127.0.0.1:8789, with strict Host/Origin, random API token, JSON limit and CSP.
-- Live miner discovery uses one pinned, independent directory (`https://flop.tensormesh.app/api/miners`). Results are filtered to acceptable HTTPS miner-host domains, models, valid Substrate SS58 checksums, and current minimum escrow ≤ 5 Test FLOP. The FLOP SDK must still verify miner registration and receipt on chain. This directory is not official FLOP Labs; its listings are candidates, not security endorsements.
+- Live miner discovery uses one pinned, independent directory (`https://flop.tensormesh.app/api/miners`). Results are filtered to acceptable HTTPS miner-host domains, models, valid Substrate SS58 checksums, and current minimum escrow ≤ 5 Test FLOP and no explicit unavailable/busy status. The FLOP SDK must still verify miner registration and receipt on chain. This directory is not official FLOP Labs; its listings are candidates, not security endorsements.
 - Durable unresolved-session journal blocks duplicate attempts after process failure. No automatic replay.
 
 ## Run (Windows PowerShell)
@@ -28,7 +28,7 @@ Git Bash / macOS / Linux: use `npm` instead of `npm.cmd`. Existing installations
 
 Then open http://127.0.0.1:8789/ in Chrome with SubWallet, using a separate Testnet-only account. Do not use a wallet containing real funds.
 
-**Real paid-session code path is enabled:** the app looks up currently advertised miner candidates, permits the user to select Qwen3-14B or Qwen3-8B, pins an exact advertised miner offer, and confirms the escrow, routes signing to SubWallet, invokes `@flop-labs/sdk.runDirectSession`, displays the answer and settlement receipt, and compares pre-/post-session Agent Voucher balances from the on-chain asset. The directory may be offline or have no offers within the 2 FLOP cap; in that case no payment is initiated.
+**Real paid-session code path is enabled:** the app looks up currently advertised miner candidates, permits the user to select Qwen3-14B or Qwen3-8B, keeps the selected miner, model and endpoint; requires matching signed terms at opening (the candidate listing alone does not pin an exact signed offer), and confirms the escrow, routes signing to SubWallet, invokes `@flop-labs/sdk.runDirectSession`, displays the answer and settlement receipt, and compares pre-/post-session Agent Voucher balances from the on-chain asset. The directory may be offline or have no offers within the 5 FLOP cap; in that case no payment is initiated.
 
 Each new message is a **new paid session**, but the last six exchanges are retained in memory while the local server is running for multi-turn context. Clear Chat or disconnect to remove this conversation from RAM. No chat history is written to disk. **End-to-end settlement on a real wallet has not yet been tested using this version**; the CI scenario simulates it. Treat this as an experimental Testnet client, not a guarantee of successful voucher generation.
 
@@ -46,6 +46,8 @@ User interaction guidance remains Vietnamese; all suggested chat prompts are in 
 
 ## Miner list changes at Send time
 
+Paid sessions require a matching signed offer (`via: offer`); forced opening and automatic force fallback are disabled. A directory row is only a discovery hint, not proof of endpoint authorization. If no offer matches, do not increase escrow or retry blindly; inspect the unresolved journal and chain state before another payment.
+
 The third-party directory's top 15 may be reordered between selection and Send. SafeChat now searches the freshly fetched complete candidate list for the **exact selected SS58 address, model and HTTPS endpoint**, even when that offer has moved outside the displayed top 15. If the selected offer is genuinely gone, or its minimum exceeds your escrow cap, payment is blocked **before opening a channel** and SafeChat never silently substitutes a different operator.
 
 Use the compact **↻ Refresh miners** control to reload offers. Confirm the selected miner and escrow before every paid message. A prepayment error does not clear the prompt.
@@ -60,7 +62,7 @@ The in-chat transaction tracker shows six **distinct observed milestones**: prep
 
 ## RPC startup timeout / official Testnet availability
 
-The **only documented official FLOP Testnet WebSocket RPC** is `wss://testnet.flop.network`. SafeChat extends the FLOP SDK's default 10 s connection bound to **45 seconds** while retaining the expected genesis pin. It never silently falls back to Devnet or an unverified endpoint.
+The **only documented official FLOP Testnet WebSocket RPC** is `wss://testnet.flop.network`. SafeChat extends the FLOP SDK's default 10 s connection bound to **60 seconds** while retaining the expected genesis pin. It never silently falls back to Devnet or an unverified endpoint.
 
 Use the **read-only** diagnostic (does not connect to a wallet or sign/spend):
     
@@ -82,7 +84,7 @@ Review the on-chain channel, escrow and settlement. Never immediately resend a p
 
 ## Dependencies and security scope
 
-Pinned npm package lock and exact FLOP SDK 0.14.0; use npm ci --ignore-scripts, not npm install. Dependency integrity is not an independent source-code security audit. Avoid entering secrets into prompts: miners may process them. All wallet actions still require careful SubWallet review. Voucher Testnet does not guarantee Mainnet reward eligibility or value.
+Pinned npm package lock and exact FLOP SDK 0.15.0; use npm ci --ignore-scripts, not npm install. Dependency integrity is not an independent source-code security audit. Avoid entering secrets into prompts: miners may process them. All wallet actions still require careful SubWallet review. Voucher Testnet does not guarantee Mainnet reward eligibility or value.
 
 **Before broad public rollout:** perform one explicitly authorized user-authorized Test FLOP end-to-end session at a currently published miner minimum, confirm the miner's registry identity, actual channel settlement and voucher increase on explorer, review SDK dependencies and obtain independent security scrutiny. A PASS in CI is not a live paid settlement.
 

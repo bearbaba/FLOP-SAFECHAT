@@ -58,7 +58,7 @@ test('wallet signature is requested only after explicit approval, correct addres
  const current=await engine.status();assert.equal(current.pending.kind,'payload');assert.equal(current.locked,true);
  const payload=engine.signRequest(current.pending.id);assert.equal(payload.payload.genesisHash,POLICY.genesis);
  assert.equal(captured.maxFlop,350000000000000000n);
- assert.equal(captured.signer.address,ADDR);assert.equal(captured.via,'force');
+ assert.equal(captured.signer.address,ADDR);assert.equal(captured.via,'offer');
  engine.signed({id:current.pending.id,signature:'0x'+'a'.repeat(128)});
  await sleep(20);
  assert.equal((await engine.status()).job.stage,'settled');assert.equal((await engine.status()).locked,false);
@@ -74,11 +74,12 @@ test('crashed/unresolved session stops subsequent spends',async()=>{
 });
 test('localhost HTTP enforces host+origin+random token+JSON; denies seed routes',async(t)=>{
  const {engine}=fixture();const token=crypto.randomBytes(24).toString('hex');
- const server=createLocalServer(engine,token);await new Promise(resolve=>server.listen(POLICY.port,'127.0.0.1',resolve));t.after(()=>server.close());
- const base='http://127.0.0.1:'+POLICY.port;
+ const server=createLocalServer(engine,token);await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(()=>server.close());
+ const port=server.address().port;
+ const base='http://127.0.0.1:'+port;
  const req=(p,opts={})=>fetch(base+p,opts);
  assert.equal((await req('/api/state')).status,403);
- const wrongHost=await new Promise((resolve,reject)=>{http.get({hostname:'127.0.0.1',port:POLICY.port,path:'/api/state',headers:{host:'attacker.example','x-safechat-token':token}},r=>{r.resume();r.on('end',()=>resolve(r.statusCode))}).on('error',reject)});assert.equal(wrongHost,403);
+ const wrongHost=await new Promise((resolve,reject)=>{http.get({hostname:'127.0.0.1',port,path:'/api/state',headers:{host:'attacker.example','x-safechat-token':token}},r=>{r.resume();r.on('end',()=>resolve(r.statusCode))}).on('error',reject)});assert.equal(wrongHost,403);
  assert.equal((await req('/api/wallet/import-phrase',{method:'POST',headers:{origin:base,'x-safechat-token':token,'content-type':'application/json'},body:JSON.stringify({phrase:'secret'})})).status,404);
  assert.equal((await req('/api/connect',{method:'POST',headers:{origin:'https://evil.example','x-safechat-token':token,'content-type':'application/json'},body:JSON.stringify({address:ADDR})})).status,403);
  const ok=await req('/api/connect',{method:'POST',headers:{origin:base,'x-safechat-token':token,'content-type':'application/json'},body:JSON.stringify({address:ADDR})});assert.equal(ok.status,200);
@@ -117,7 +118,9 @@ test('live miner index selects eligible Qwen3 offers and refuses untrusted origi
   {miner:realMiner,model:'foreign/model',endpoint:'https://edge-40.f.tensormesh.app',minEscrowFlop:0.9}
  ]};
  const entries=parseMinerDirectory(payload,{decodeAddress:x=>x,encodeAddress:x=>x});
- assert.equal(entries.length,1);
+ assert.equal(entries.length,2);
+ assert.deepEqual(entries.map(m=>m.minFlop),['0.9','3.5']);
+ assert.equal(entries[1].model,'qwen/qwen3-14b');
  assert.equal(entries[0].minFlop,'0.9');
  assert.equal(entries[0].endpoint,'https://edge-24.f.tensormesh.app');
  assert.equal(entries[0].miner,realMiner);
@@ -524,14 +527,15 @@ test('verified answer appears before settlement with explicit non-final payment 
 });
 
 
-test('model selector exposes only Qwen3-14B and Qwen3-8B and pins the exact offer for payment',()=>{
+test('model selector exposes four supported models and blocks Send without a current miner and sufficient escrow',()=>{
  const js=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- assert.match(js,/const CHAT_MODELS=\['qwen\/qwen3-14b','qwen\/qwen3-8b'\]/);
+ assert.match(js,/const CHAT_MODELS=\['qwen\/qwen3-14b','qwen\/qwen3-8b','qwen\/qwen3-4b','qwen\/qwen3-1\.7b'\]/);
  assert.match(js,/for\(const model of CHAT_MODELS\)/);
- assert.match(js,/option\.disabled=!miners\.some\(x=>x\.model===model\)/);
- assert.match(js,/if\(state\.minerId&&!m\)\{state\.missingMiner=true;state\.minerId='';\}/);
- assert.match(js,/if\(!m&&!state\.manualMiner&&!state\.missingMiner\)/);
- assert.match(js,/const m=pickModelMiner\(e\.target\.value,state\.miners\)/);
+ assert.match(js,/if\(selected&&!m\)\{m=pickModelMiner\(selected,miners\);state\.minerId=m\?\.id\|\|''\}/);
+ assert.match(js,/const picked=state\.miners\.find\(m=>m\.id===state\.minerId\)/);
+ assert.match(js,/const amountReady=Number\.isFinite\(amount\)&&amount>=0\.01&&amount<=5&&!!picked&&amount>=Number\(picked\.minFlop\)/);
+ assert.match(js,/state\.miners\.length>0&&!!state\.modelChoice&&!!state\.minerId&&amountReady/);
+ assert.match(js,/\$\('send'\)\.disabled=!ready/);
  assert.match(js,/minerId=state\.minerId,flop=/);
 });
 

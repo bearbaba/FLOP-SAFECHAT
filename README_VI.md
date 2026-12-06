@@ -114,3 +114,16 @@ Không gửi lại prompt trong khi có channel chưa xác minh. Tự đối chi
 - Voucher Testnet không bảo đảm quy đổi token Mainnet
 
 Khi chưa hoàn tất kiểm tra end-to-end và rà soát bảo mật, đây là bản dành cho phát triển/đánh giá, **không phải hướng dẫn yêu cầu cộng đồng chi tiêu Test FLOP**.
+
+## V0.3: Chat qua API chính thức — 06/12/2026
+
+- Direct Wallet Chat vẫn dùng signed offer và proof đầy đủ. Worker HTTP 401/403 là giới hạn truy cập; không vượt xác thực. Route thử nghiệm mailbox endpoint-ads đã trả 404 trong CI live và bị loại bỏ.
+- Free broker và Gateway key cá nhân: trong SafeChat chọn AI Chat · Free / Gateway hoặc chạy độc lập `node scripts/gateway-chat.mjs` rồi mở http://127.0.0.1:8790/. Không cần RPC hoặc SubWallet cho hai chế độ API.
+- Lấy free API key tại https://broker.testnet.flop.network/; gateway key cá nhân lấy qua https://chat.flop.network/. Nhập key trực tiếp trên localhost, không gửi key cho người khác. Key chỉ truyền đến origin chính thức cố định; không lưu disk, không tự retry.
+- Free broker không tiêu FLOP ví. Gateway allowance riêng, không tự xác nhận spend ví/Voucher. Nạp/rút wallet-paid và xác minh settlement sử dụng giao diện chính thức; SafeChat chưa tự ký hoặc chuyển tiền.
+- Tài liệu: https://docs.flop.network/docs/send-to-specific-miner và https://docs.flop.network/docs/agent-integration.
+
+
+## Bảo vệ phí và capacity — 06/12/2026
+Đọc runtime và storage cùng finalized head. Hệ số phí tối đa 5x là chính sách bảo thủ riêng của ứng dụng. Capacity rate là telemetry, rate 0 bị từ chối; không áp dụng ngưỡng 4096 từ một lỗi gateway 90-block sang direct session khác. Readiness không bảo đảm capacity còn trống khi giao dịch được đưa vào block.
+SDK beforeOpen bắt buộc đúng signed offer; dựng chính extrinsic được đề nghị và gọi paymentInfo bằng public agent address, không ký. Từ chối dự toán phí mở vượt 0.25 FLOP hoặc free balance không đủ escrow + 2 lần phí ước tính + 0.5 FLOP dự phòng. Đây là các ngưỡng local, không phải giới hạn FLOP Labs. Dự toán không phải phí tối đa được cưỡng chế on-chain; chưa tích hợp đầy đủ fee bound cho tất cả lệnh settlement/recovery. Không phát hành main trước khi xác minh live và cơ chế giới hạn phí đầy đủ. Read-only discovery không dựng giao dịch thực tế nên không chứng minh đã có fee quote.
