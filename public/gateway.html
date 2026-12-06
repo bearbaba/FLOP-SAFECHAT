@@ -1,2 +1,197 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="safechat-token" content="__TOKEN__"><title>SafeChat — Official AI</title><style>
-*{box-sizing:border-box}body{margin:0;background:#f4f7fa;color:#16263f;font:15px system-ui,sans-serif}main{max-width:850px;margin:32px auto;padding:20px}a{color:#245c93}header{display:flex;gap:12px;align-items:center;flex-wrap:wrap}h1{font-size:24px;margin:0}section{background:white;border:1px solid #dce5ee;border-radius:14px;padding:18px;margin-top:16px}label{display:block;font-weight:650;margin:12px 0 6px}input,select,textarea,button{font:inherit;border:1px solid #c5d0de;border-radius:8px;padding:10px;max-width:100%}input,textarea,select{width:100%}button{background:#16263f;color:white;cursor:pointer}button:disabled{opacity:.5;cursor:wait}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.note{font-size:13px;color:#576a80;line-height:1.5}.message{white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;background:#eff4f8;border-radius:10px;margin:10px 0}.message strong{display:block;margin-bottom:6px}#status{white-space:pre-wrap;overflow-wrap:anywhere}textarea{resize:vertical}</style></head><body><main><header><h1>FLOP SafeChat · Official AI</h1><a href="http://127.0.0.1:8789/">Direct Wallet Chat ↗</a></header><section><label for="mode">Chế độ inference</label><select id="mode"><option value="free">Free broker — không cần ví</option><option value="gateway">Gateway key cá nhân — dùng allowance của key</option></select><p id="modeInfo" class="note"></p><div class="row"><a href="https://broker.testnet.flop.network/" target="_blank" rel="noopener noreferrer">Lấy free key chính thức ↗</a><a href="https://chat.flop.network/" target="_blank" rel="noopener noreferrer">Wallet-paid / Inference funds chính thức ↗</a></div><label for="key">API key của bạn (chỉ RAM, không lưu)</label><input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="Nhập API key tại máy của bạn"><div class="row" style="margin-top:10px"><button id="load">Tải model</button><button id="clear">Xóa key và hội thoại</button></div><label for="model">Model</label><select id="model" disabled><option value="">Chưa tải model</option></select><label for="tokens">Giới hạn output</label><select id="tokens"><option value="64">64</option><option value="128" selected>128</option><option value="256">256</option><option value="512">512</option></select></section><section><div id="history" role="log" aria-live="polite"></div><label for="prompt">Tin nhắn</label><textarea id="prompt" rows="4" maxlength="1000" placeholder="Nhập câu hỏi không chứa dữ liệu nhạy cảm"></textarea><p class="note">Mỗi lần bấm Gửi sử dụng allowance của key được chọn. Không tự động gửi lại. Không coi free inference hoặc gateway response là spend đủ điều kiện Faucet/Voucher. Không nhập seed phrase, private key hay mật khẩu ví.</p><button id="send" disabled>Gửi qua API chính thức</button><p id="status" role="status" class="note">Chọn chế độ và tải model.</p></section></main><script type="module" src="/gateway.js"></script></body></html>
+<!doctype html>
+<html lang="vi"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101b2e"><meta name="safechat-token" content="__TOKEN__"><title>FLOP SafeChat · AI Workspace</title>
+<style>
+:root{color-scheme:light;font-family:Inter,"Segoe UI",system-ui,-apple-system,sans-serif;font-synthesis:none;background:#f4f6f9;color:#152037}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;min-width:320px}
+button,input,textarea,select{font:inherit}
+button{cursor:pointer}
+button:disabled{cursor:not-allowed;opacity:.47}
+a{color:inherit;text-decoration:none}
+a:hover{text-decoration:underline}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid #84ca28;outline-offset:3px}
+button{border:0}
+.app-shell{display:grid;grid-template-columns:254px minmax(430px,1fr) 310px;height:100dvh;min-height:580px;overflow:hidden}
+.sidebar{background:#101b2e;color:#eff4ff;display:flex;flex-direction:column;min-width:0;position:relative;z-index:12;overflow:hidden}
+.sidebar:after{content:"";pointer-events:none;position:absolute;width:320px;height:320px;left:-140px;bottom:-175px;background:radial-gradient(circle,#a9ed4540,transparent 70%);border-radius:50%}
+.brand{display:flex;align-items:center;gap:12px;padding:27px 19px 16px}
+.brand-icon{width:42px;height:42px;border-radius:13px;background:linear-gradient(140deg,#e8ff70,#8bdc34);box-shadow:0 9px 30px #b7ea2133;color:#12200f;display:grid;place-items:center;font-size:25px;font-weight:950;line-height:1}
+.brand-name{font-weight:830;letter-spacing:-.8px;font-size:19px;line-height:1.15;white-space:nowrap}
+.brand-pill{display:inline-flex;align-items:center;margin-top:6px;color:#c4ed78;font-weight:800;font-size:10px;letter-spacing:.08em;background:#b9e74919;border:1px solid #d6f89541;border-radius:6px;padding:2px 7px}
+.sidebar-inner{padding:18px 13px;position:relative;z-index:1}
+.new-chat{width:100%;display:flex;align-items:center;gap:12px;padding:13px 16px;border-radius:12px;background:linear-gradient(104deg,#f0ff82,#c2ed44);color:#152217;font-size:14px;font-weight:800;box-shadow:0 5px 16px #0001;transition:transform .15s,filter .15s}
+.new-chat:hover{filter:brightness(1.02);transform:translateY(-1px)}
+.new-chat span:first-child{font-size:24px;line-height:15px;font-weight:400}
+.sidebar-heading{margin:26px 10px 9px;text-transform:uppercase;color:#97a7bc;font-size:10px;font-weight:800;letter-spacing:.11em}
+.chat-list{display:flex;flex-direction:column;gap:4px;max-height:calc(100dvh - 300px);min-height:75px;overflow:auto;scrollbar-width:thin}
+.chat-nav{width:100%;text-align:left;display:grid;grid-template-columns:20px minmax(0,1fr) 25px;gap:10px;align-items:center;border:1px solid transparent;border-radius:10px;background:transparent;color:#c5d0df;padding:10px 9px;transition:background .16s}
+.chat-nav:hover{background:#ffffff12;text-decoration:none}
+.chat-nav.active{background:#b8ed3c1b;border-color:#b8ed3c27;color:#fff}
+.chat-icon{font-size:17px;opacity:.78}
+.chat-meta{display:block;min-width:0}
+.chat-name{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:12.5px;font-weight:650;line-height:1.4}
+.chat-detail{display:block;color:#a2b3c5;font-size:11px;margin-top:2px}
+.chat-nav.active .chat-detail{color:#c7ef87}
+.chat-delete{background:transparent;color:#afbdce;font-size:15px;border-radius:6px;line-height:1;padding:5px}
+.chat-delete:hover{background:#ffffff22;color:#fff}
+.sidebar-bottom{margin-top:auto;padding:12px 14px 19px;position:relative;z-index:1}
+.net-panel{background:#ffffff0b;border:1px solid #ffffff16;border-radius:12px;padding:13px 14px;box-shadow:0 12px 30px #00000015}
+.net-panel-title{display:flex;align-items:center;gap:8px;font-weight:750;font-size:13px}
+.dot{width:8px;height:8px;background:#a6ec45;border-radius:50%;box-shadow:0 0 0 4px #a6ec4526;display:inline-block;flex:0 0 auto}
+.dot.muted{background:#778da5;box-shadow:none}
+.net-line{display:flex;justify-content:space-between;gap:10px;padding-top:11px;font-size:11.5px;color:#b4c2d5}
+.net-line strong{color:#eef6ff;font-weight:750}
+.sidebar-bottom>a{display:block;text-align:center;color:#99a9bb;font-size:11px;margin-top:14px}
+.workspace{background:linear-gradient(#f9fafc,#f5f7fa);display:flex;flex-direction:column;min-width:0;overflow:hidden}
+.topbar{height:72px;min-height:72px;background:#fff;border-bottom:1px solid #e7ebf1;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 24px}
+.toolbar-left,.toolbar-right{display:flex;align-items:center;gap:13px;min-width:0}
+.menu-btn{width:35px;height:35px;background:#eef2f7;border:1px solid #e4eaf1;color:#273654;border-radius:10px;font-size:17px;display:none}
+.page-title{font-weight:790;letter-spacing:-.45px;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar-divider{height:19px;width:1px;background:#d8dfeb}
+.network-chip{display:inline-flex;align-items:center;gap:7px;padding:6px 10px;border-radius:9px;background:#f3f6f9;font-size:11px;font-weight:750;color:#526782;white-space:nowrap}
+.network-chip b{display:inline-block;width:6px;height:6px;border-radius:50%;background:#83d53a}
+.model-pill{background:#f5f7fa;border:1px solid #e8ecf1;border-radius:12px;padding:8px 11px;color:#384c67;font-size:11px;font-weight:700;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wallet-toggle{display:flex;align-items:center;gap:9px;background:#fff;border:1px solid #e5eaf1;border-radius:12px;padding:9px 12px;font-size:12px;font-weight:730;color:#27364e;box-shadow:0 2px 7px #0f1b3010}
+.wallet-toggle .wallet-mini{height:23px;width:23px;border-radius:7px;background:linear-gradient(125deg,#ffc95a,#70d947);flex:0 0 auto}
+.chat-view{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-color:#d3dce9 transparent}
+.chat-interior{width:min(920px,100%);padding:30px 38px 18px;margin:0 auto}
+.welcome{min-height:calc(100dvh - 390px);display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:0}
+.welcome-symbol{height:62px;width:62px;background:#13223d;border-radius:21px;display:grid;place-items:center;margin-bottom:18px;box-shadow:0 18px 38px #182a4923;color:#d4fa6a;font-size:34px;font-weight:900}
+.welcome h1{font-size:clamp(25px,2.4vw,33px);letter-spacing:-1px;line-height:1.18;margin:0;color:#13243c}
+.welcome p{margin:12px 0 0;color:#7789a0;font-size:13px;max-width:500px;line-height:1.75}
+.suggestion-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:min(540px,100%);margin-top:25px}
+.suggestion{padding:15px 16px;text-align:left;border:1px solid #e1e7ee;border-radius:12px;background:#fff;color:#344761;font-size:12px;font-weight:650;line-height:1.5;transition:border .2s,transform .2s}
+.suggestion:hover{border-color:#a4cb57;transform:translateY(-2px)}
+.messages{display:flex;flex-direction:column;gap:26px;padding:6px 0 50px}
+.message{display:flex;gap:13px;align-items:flex-start;max-width:100%}
+.message.user{justify-content:flex-end}
+.message.assistant{justify-content:flex-start}
+.avatar{height:34px;width:34px;border-radius:11px;background:#132340;color:#d4f65d;display:grid;place-items:center;flex:0 0 auto;font-weight:900;font-size:17px}
+.avatar.user-avatar{background:#e7edf6;color:#405572;font-size:14px}
+.message-block{max-width:min(740px,87%);min-width:0}
+.message.user .message-block{max-width:min(670px,85%)}
+.message-label{display:flex;align-items:center;gap:8px;font-weight:770;font-size:12px;color:#20324c;margin:1px 0 8px}
+.miner-tag{padding:3px 7px;background:#eaf5d7;color:#577a24;border-radius:5px;font-weight:750;font-size:10px}
+.bubble{border-radius:15px;padding:17px 19px;background:#fff;border:1px solid #e6ebf1;box-shadow:0 3px 13px #19274408;font-size:13.5px;line-height:1.76;color:#263650;white-space:pre-wrap;overflow-wrap:anywhere}
+.message.user .bubble{background:#e9eef6;border-color:#e9eef6;border-top-right-radius:5px}
+.message.assistant .bubble{border-top-left-radius:5px}
+.receipt-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:10px}
+.receipt-pill{background:#edf8e3;color:#496d2a;border:1px solid #d6edbc;padding:5px 9px;border-radius:8px;font-size:11px;font-weight:740}
+.receipt-small{background:#f5f7fa;color:#61738c;border:1px solid #e7edf5;padding:5px 8px;border-radius:8px;font-size:11px}
+.live-bar{padding:13px 16px;border:1px dashed #c8d4df;border-radius:12px;background:#fff;font-size:12px;color:#63738a;display:flex;align-items:center;gap:9px;margin-bottom:13px}
+.live-indicator{width:8px;height:8px;background:#acd342;border-radius:50%;animation:pulse 1.3s infinite}
+@keyframes pulse{50%{opacity:.25}}
+.composer-wrap{flex:none;padding:10px 24px max(18px,env(safe-area-inset-bottom));background:linear-gradient(0deg,#f6f8fa 85%,#f6f8fa00)}
+.composer{border-radius:17px;background:#fff;border:1px solid #d8e3e9;box-shadow:0 12px 37px #1c2d4e10;overflow:hidden;outline:1px solid #bdeb5555}
+.composer:focus-within{border-color:#a6d751;outline:2px solid #b8e87333}
+textarea#prompt{display:block;resize:vertical;min-height:54px;max-height:170px;height:72px;width:100%;border:0;outline:0!important;padding:15px 18px 5px;line-height:1.6;background:transparent;color:#1a2b46;font-size:13.5px}
+textarea#prompt::placeholder{color:#8e9eb1}
+.composer-footer{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 11px 11px;flex-wrap:wrap}
+.composer-options{display:flex;gap:8px;align-items:center;min-width:0;flex-wrap:wrap}
+.select-inline{border:1px solid #e3e9f1;border-radius:10px;padding:8px 10px;background:#f7f9fc;max-width:240px;min-width:130px;color:#354968;font-size:11px;font-weight:700}
+.miner-refresh{height:35px;min-width:35px;display:grid;place-items:center;border:1px solid #e3e9f1;border-radius:10px;background:#f7f9fc;color:#47627a;font-size:20px;line-height:1}.miner-refresh:hover{border-color:#a7d454;background:#f1f8e6}
+.escrow-control{display:flex;align-items:center;gap:7px;background:#f7f9fc;border:1px solid #e3e9f1;padding:6px 9px;border-radius:10px;color:#61728a;font-size:11px;white-space:nowrap}
+.escrow-control span{font-weight:750;color:#4c6b32}
+.escrow-control input{width:49px;border:0;background:transparent;outline:none;font-size:12px;color:#1b2c49;font-weight:750;text-align:right}
+.send-btn{height:39px;width:45px;border-radius:11px;background:#14233e;color:#fff;font-size:20px;line-height:1;display:grid;place-items:center;box-shadow:0 3px 9px #24365524}
+.send-btn:hover{background:#2f496d}
+.composer-note{min-height:22px;font-size:11px;color:#8796a9;text-align:center;margin:8px 0 0;line-height:1.5}
+.composer-note.error{color:#aa4433}
+.account-panel{background:#fff;border-left:1px solid #e7ebf2;display:flex;flex-direction:column;overflow:auto;padding:21px 17px 24px;gap:16px;scrollbar-width:thin}
+.panel-card{border:1px solid #e3e9f0;border-radius:16px;padding:18px 17px;background:#fff;box-shadow:0 5px 20px #182a4208}
+.panel-card.highlight{background:radial-gradient(circle at 100% 0%,#edffb9 0%,#f7fce7 22%,#fff 60%);border-color:#dbe6e8}
+.panel-header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.panel-title{font-size:13px;font-weight:840;letter-spacing:-.3px}
+.panel-sub{font-size:10px;color:#8c9bab;margin-top:4px}
+.wallet-logo{height:32px;width:32px;border-radius:11px;background:linear-gradient(150deg,#ffb950,#94df47);display:grid;place-items:center;color:#203815;font-weight:950}
+.big-voucher{font-size:35px;font-weight:850;letter-spacing:-1.5px;margin:14px 0 2px;color:#16243b;font-variant-numeric:tabular-nums}
+.big-voucher small{font-size:10px;background:#e9f5d5;color:#527c2b;vertical-align:middle;padding:5px 7px;border-radius:8px;font-weight:800;letter-spacing:0}
+.text-muted{color:#718199;font-size:12px;line-height:1.65;margin:8px 0}
+.stat-line{display:flex;justify-content:space-between;gap:12px;border-top:1px solid #e7edf4;padding-top:11px;margin-top:12px;font-size:12px;color:#728198}
+.stat-line strong{color:#23314b;font-size:12px;text-align:right;word-break:break-all}
+.wallet-address{font-family:ui-monospace,Consolas,monospace;word-break:break-all;font-size:10px;line-height:1.6;text-align:left;display:block}
+.panel-action{background:#172741;color:#fff;padding:11px 13px;border-radius:10px;text-align:center;font-size:12px;font-weight:750;width:100%;display:block}
+.panel-action.secondary{background:#f1f5fa;color:#2f425f;border:1px solid #e0e7f0}
+.wallet-controls{display:flex;flex-direction:column;gap:8px;margin-top:13px}
+.wallet-controls select{width:100%;border:1px solid #dfe7ef;border-radius:9px;padding:10px 8px;background:#fff;color:#283c59;font-size:12px}
+.wallet-two{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.wallet-two button{font-size:11px}
+.info-head{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.09em;color:#60718b}
+.status-text{font-size:11px;color:#60718b;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.warning-text{font-size:11px;color:#91572b;line-height:1.7;background:#fff9ee;border:1px solid #f3dfbd;padding:10px 12px;border-radius:10px}
+.mono-link{display:block;word-break:break-all;color:#3966a2;font-size:11px;margin-top:9px}
+.wallet-connection-state{display:inline-flex;align-items:center;gap:7px;color:#33742c;background:#ebf7e5;border:1px solid #c8e9b8;border-radius:8px;padding:6px 9px;font-size:11px;font-weight:800;margin-top:9px}
+.wallet-connection-state::before{content:"";height:7px;width:7px;border-radius:50%;background:#6abf35}
+.connected-account-note{border:1px solid #e5eddc;background:#f6fbef;color:#40582e;border-radius:10px;padding:10px 12px;font-size:11px;line-height:1.6}
+.session-tracker{scroll-margin-top:20px;margin:4px auto 18px;max-width:760px;background:#fff;border:1px solid #dce5ee;border-radius:18px;padding:19px 22px;box-shadow:0 8px 28px #10274c0b}
+.chat-interior.session-visible{padding-top:18px}.chat-interior.session-visible .messages{padding-top:8px}.session-tracker[data-state="warning"] .session-tracker-title{color:#915117}.session-tracker[hidden]+.messages{padding-top:6px}
+.session-tracker[data-state="success"]{border-color:#cce9c0}
+.session-tracker[data-state="warning"]{border-color:#e9d4ad}
+.session-tracker-header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px}
+.session-tracker-title{margin:0;color:#15253e;font-size:15px;font-weight:820}
+.session-tracker-sub{margin:4px 0 0;color:#71829a;font-size:11px;line-height:1.6}
+.session-time{background:#eef3f8;border-radius:9px;padding:7px 10px;color:#41546d;font:750 12px ui-monospace,Consolas,monospace;white-space:nowrap;font-variant-numeric:tabular-nums}
+.session-steps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;list-style:none;padding:0;margin:0 0 15px}
+.session-step{min-width:0;display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;position:relative;color:#8390a2;font-size:10px;font-weight:690}
+.session-step:not(:last-child)::after{content:"";position:absolute;height:2px;left:calc(50% + 14px);right:calc(-50% + 15px);top:12px;background:#e3eaf1}
+.session-step-mark{width:24px;height:24px;flex:none;display:grid;place-items:center;border:1px solid #dfe7f0;border-radius:50%;background:#f8fafd;color:#8a99ad;font-size:11px;z-index:1}
+.session-step.done .session-step-mark{background:#dff1c9;border-color:#b8d996;color:#345d2d}
+.session-step.done::after{background:#a6d66b}
+.session-step.current .session-step-mark{background:#142540;border-color:#142540;color:#daff82;box-shadow:0 0 0 4px #b9ed5730}
+.session-step.current{color:#152742}
+.session-step.alert .session-step-mark{background:#fbece0;border-color:#ecc4a0;color:#a25b29}
+.session-step-label{display:block;line-height:1.35}
+.session-meta{display:grid;grid-template-columns:1fr 1fr;gap:8px;border-top:1px solid #e8edf4;padding-top:12px;color:#61738a;font-size:11px}
+.session-meta div{min-width:0;overflow-wrap:anywhere}
+.session-meta strong{display:block;margin-top:3px;color:#26364d;font-weight:740;font-size:11px}
+.session-alert{font-size:11px;line-height:1.65;background:#fff8ed;border:1px solid #efdcb6;border-radius:9px;padding:10px 12px;color:#85551f;margin:12px 0 0}
+.session-links{display:flex;gap:10px;flex-wrap:wrap;margin-top:11px;font-size:11px;font-weight:760;color:#315f9d}
+.session-links a{padding:6px 9px;border:1px solid #d9e8f7;border-radius:8px;background:#f4f9ff}
+@media(max-width:750px){.session-tracker{padding:15px;margin:10px 0}.session-steps{grid-template-columns:repeat(6,minmax(52px,1fr));gap:3px;overflow-x:auto;padding-bottom:5px}.session-step{font-size:9px}.session-meta{grid-template-columns:1fr}.session-tracker-header{gap:6px}}
+.signature-backdrop{position:fixed;inset:0;background:#09162acb;backdrop-filter:blur(5px);display:grid;place-items:center;z-index:40;padding:18px}
+.signature-card{background:white;max-width:530px;width:100%;border-radius:18px;padding:24px;box-shadow:0 28px 80px #0005}
+.signature-card h2{font-size:20px;letter-spacing:-.5px;margin:0 0 11px}
+.signature-card pre{max-height:170px;overflow:auto;white-space:pre-wrap;word-break:break-word;font-size:11px;background:#f4f7fb;border:1px solid #e1e7ee;border-radius:10px;padding:13px}
+.signature-card p{font-size:12px;line-height:1.7;color:#6a778b}
+.signature-actions{display:flex;gap:9px;flex-wrap:wrap}
+.signature-actions button{padding:11px 15px;border-radius:10px;font-weight:750;font-size:12px;background:#16263f;color:#fff}
+.signature-actions .outline{background:#eef2f7;color:#263854}
+.mobile-shade{display:none}
+@media(min-width:1181px){.app-shell.wallet-collapsed{grid-template-columns:254px minmax(430px,1fr)}.app-shell.wallet-collapsed .account-panel{display:none}} 
+@media(min-width:1450px){.app-shell{grid-template-columns:275px minmax(430px,1fr) 325px}.chat-interior{padding:40px 50px 22px}.topbar{padding-inline:36px}.composer-wrap{padding-inline:36px}}
+@media(max-width:1180px){.app-shell{grid-template-columns:234px minmax(0,1fr)}.account-panel{position:fixed;right:0;top:0;bottom:0;width:310px;box-shadow:-12px 0 42px #10233b19;z-index:22;transform:translateX(105%);transition:transform .22s}.account-panel.open{transform:translateX(0)}.wallet-toggle{display:flex}.chat-interior{padding-inline:24px}}
+@media(max-width:750px){.app-shell{display:block}.sidebar{position:fixed;left:0;top:0;bottom:0;width:min(285px,88vw);transform:translateX(-105%);transition:transform .22s;z-index:26}.sidebar.open{transform:translateX(0)}.workspace{height:100dvh}.menu-btn{display:block}.topbar{height:61px;min-height:61px;padding:0 12px}.page-title{font-size:13px;max-width:150px}.bar-divider,.network-chip{display:none}.model-pill{max-width:112px;font-size:10px;padding:7px}.wallet-toggle{padding:7px}.wallet-toggle .wallet-name{display:none}.chat-interior{padding:17px 14px}.messages{gap:20px}.message-block{max-width:91%}.message.user .message-block{max-width:90%}.composer-wrap{padding:8px 10px max(12px,env(safe-area-inset-bottom))}.select-inline{max-width:168px}.welcome{min-height:calc(100dvh - 335px)}.suggestion-row{gap:7px}.suggestion{padding:12px}.account-panel{width:min(335px,94vw)}.mobile-shade.active{display:block;position:fixed;inset:0;background:#0b1b3182;z-index:21}.sidebar.open~.mobile-shade{z-index:25}}
+@media(max-width:420px){.model-pill{display:none}.composer-footer{align-items:flex-end}.select-inline{min-width:110px}.chat-view{scrollbar-width:none}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+.community-guide{border:1px solid #dce6ed;border-radius:12px;background:#fff;padding:10px 14px;margin:12px 0 0;text-align:left;font-size:12px;line-height:1.6;color:#475b72}.community-guide summary{cursor:pointer;color:#253f59;font-weight:700}.community-guide p{margin:8px 0}.community-guide a{color:#285c91;text-decoration:underline}.community-guide ol{margin:8px 0;padding-left:20px}.community-guide strong{color:#253f59}.readiness-note{margin:0 0 6px;font-size:11px;color:#52627b;line-height:1.5}.readiness-note[data-ready="true"]{color:#37612b}
+.auto-miner-label{max-width:230px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px;font-weight:700;color:#354968;padding:8px 10px;border:1px solid #e3e9f1;border-radius:10px;background:#f7f9fc}.session-links a{white-space:normal}.recover-channel{background:#b9ed49;border:1px solid #a7d737;color:#172c15;font-size:12px;font-weight:750;border-radius:8px;padding:8px 13px}.recover-channel:disabled{opacity:.55;cursor:wait}
+body{background:#f7f9fc}.gateway-shell{grid-template-columns:254px minmax(0,1fr) 310px}.gateway-shell.settings-closed{grid-template-columns:254px minmax(0,1fr)}.settings-closed .account-panel{display:none}.sidebar-inner{display:flex;flex-direction:column;min-height:0;flex:1}.chat-list{max-height:none;min-height:50px;flex:1}.sidebar-heading{flex-shrink:0}.nav-link{display:flex;align-items:center;gap:10px;border-radius:10px;padding:10px 11px;color:#afc0d2;font-size:12px;font-weight:650}.nav-link.current{background:#ffffff12;color:#e4f9bd}.nav-link:hover{background:#ffffff12;text-decoration:none}.mode-switch{display:flex;gap:4px;background:#f0f3f7;border:1px solid #e6ebf0;border-radius:10px;padding:3px}.mode-switch button{background:none;color:#60728b;padding:7px 10px;font-size:11px;font-weight:720;border-radius:7px;white-space:nowrap}.mode-switch button[aria-pressed=true]{background:#fff;color:#192c43;box-shadow:0 1px 5px #1e304619}.welcome{min-height:0;flex:1;padding:40px 0}.chat-interior{min-height:100%;display:flex;flex-direction:column;max-width:920px}.gateway-shell .composer-wrap{width:min(920px,100%);align-self:center}.hero-kicker{font-size:10px;letter-spacing:.14em;font-weight:800;color:#60852d;margin-bottom:9px}.hero-copy{max-width:510px!important}.welcome .suggestion-row{width:min(590px,100%)}.suggestion strong{display:block;margin-bottom:4px;color:#23344b;font-size:13px}.suggestion small{display:block;color:#8190a2;font-size:11px;font-weight:500}.suggestion .mini-icon{font-size:18px;color:#607e2b;display:block;margin-bottom:10px}.gateway-shell .composer{outline:none}.gateway-shell .send-btn{background:#c2ed44;color:#172711;font-weight:800}.gateway-shell .send-btn:hover{background:#b2db37}.gateway-shell .select-inline{max-width:210px}.key-state{display:flex;align-items:center;gap:7px;margin-top:12px;color:#708096;font-size:11px;font-weight:700}.key-state .dot{background:#93a4b8;box-shadow:none}.key-state[data-ready=true] .dot{background:#8bcf36;box-shadow:0 0 0 3px #a9d75533}.field-label{display:block;margin:13px 0 6px;font-size:11px;font-weight:750;color:#50627b}.key-input{width:100%;min-width:0;border:1px solid #dfe6ee;background:#fff;border-radius:10px;padding:11px 9px;font-size:12px;color:#253a54}.key-row{display:flex;gap:6px;align-items:center}.key-row button{flex-shrink:0;border-radius:9px;padding:9px;background:#eef3f7;color:#4b617c;font-size:11px;font-weight:700}.help-link{display:block;margin-top:9px;color:#315f91;font-size:11px;font-weight:650}.stat-line strong{font-variant-numeric:tabular-nums}.gateway-shell .account-panel{gap:12px}.gateway-shell .panel-card{padding:16px 15px}.gateway-shell .messages{padding-top:12px;gap:24px}.gateway-shell .bubble{font-size:14px}.request-state{display:flex;align-items:center;gap:8px;margin:4px 0 8px;font-size:11px;color:#667b93}.request-state[data-state=error]{color:#a14d36}.request-state[data-state=busy] .dot{animation:pulse 1.3s infinite}.request-state[data-state=idle] .dot,.request-state[data-state=error] .dot{background:#91a0b1;box-shadow:none}.request-state[data-state=error] .dot{background:#d3936a}.gateway-shell .sidebar-toggle{display:none}.panel-close{display:none}.key-actions{display:flex;gap:7px;margin-top:9px}.key-actions button{flex:1}.usage-note{font-size:10px;line-height:1.65;color:#8190a2}.chat-name{font-size:12px}.gateway-shell .chat-nav{grid-template-columns:minmax(0,1fr) 26px;padding:0 4px 0 0}.chat-select{display:flex;min-width:0;gap:8px;align-items:center;background:none;color:inherit;text-align:left;padding:10px 8px;border:0}.chat-select .chat-name{min-width:0}.copy-reply{padding:5px 8px;border-radius:7px;color:#5a7088;background:#edf2f6;font-size:10px;font-weight:700;margin-top:8px}
+@media(min-width:1181px){.gateway-shell.settings-closed .account-panel{display:none}}
+@media(max-width:1180px){.gateway-shell,.gateway-shell.settings-closed{grid-template-columns:234px minmax(0,1fr)}.gateway-shell .account-panel{display:flex}.gateway-shell .panel-close{display:block}.gateway-shell.settings-closed .account-panel{display:flex;transform:translateX(105%)}.gateway-shell .account-panel.open{transform:translateX(0)}}
+@media(max-width:750px){.gateway-shell,.gateway-shell.settings-closed{display:block;min-height:0}.gateway-shell .sidebar-toggle{display:block}.gateway-shell .topbar{padding:0 10px;gap:7px}.gateway-shell .toolbar-left,.gateway-shell .toolbar-right{gap:6px}.gateway-shell .page-title{display:none}.gateway-shell .mode-switch button{padding:7px 6px;font-size:10px}.gateway-shell .wallet-toggle{font-size:11px;padding:8px}.gateway-shell .welcome{padding:30px 0}.gateway-shell .welcome h1{font-size:25px}.gateway-shell .composer-options{gap:5px}.gateway-shell .select-inline{max-width:150px;min-width:90px}.gateway-shell .composer-wrap{padding-inline:10px}.gateway-shell .message-block{max-width:87%}.gateway-shell .bubble{padding:12px 14px}.gateway-shell .suggestion{padding:11px}.gateway-shell .suggestion small{font-size:10px}}
+</style></head><body>
+<div class="app-shell gateway-shell" id="shell">
+<aside class="sidebar" id="sidebar" aria-label="Điều hướng và hội thoại">
+<div class="brand"><div class="brand-icon" aria-hidden="true">↗</div><div><div class="brand-name">FLOP SafeChat</div><div class="brand-pill">TESTNET · LOCAL</div></div></div>
+<div class="sidebar-inner"><button class="new-chat" id="newChat"><span aria-hidden="true">＋</span> Chat mới</button>
+<div class="sidebar-heading">Workspace</div><a class="nav-link current" href="/gateway" aria-current="page">✦ Official AI Chat</a><a class="nav-link" href="http://127.0.0.1:8789/">◈ Direct Wallet Chat ↗</a>
+<div class="sidebar-heading">Hội thoại · trong RAM</div><nav id="threads" class="chat-list" aria-label="Hội thoại"></nav></div>
+<div class="sidebar-bottom"><div class="net-panel"><div class="net-panel-title"><span class="dot muted" id="connectionDot"></span><span id="connectionTitle">Chưa kết nối API</span></div><div class="net-line"><span>Provider</span><strong id="sideProvider">Free broker</strong></div><div class="net-line"><span>Model catalog</span><strong id="sideModels">—</strong></div></div><a href="https://github.com/bearbaba/FLOP-SAFECHAT" target="_blank" rel="noopener noreferrer">Open source · Security ↗</a></div>
+</aside>
+<section class="workspace" aria-label="AI Chat">
+<header class="topbar"><div class="toolbar-left"><button class="menu-btn sidebar-toggle" id="menu" aria-label="Mở sidebar">☰</button><div class="page-title">AI Workspace</div><div class="mode-switch" aria-label="Chế độ inference"><button type="button" id="freeMode" aria-pressed="true">✦ Free</button><button type="button" id="gatewayMode" aria-pressed="false">◈ Gateway</button></div></div><div class="toolbar-right"><span class="model-pill" id="modelBadge">Chọn model</span><button class="wallet-toggle" id="settings" aria-expanded="true" aria-controls="settingsPanel">⚙ Cấu hình</button></div></header>
+<div class="chat-view" id="scroll"><div class="chat-interior"><div class="welcome" id="welcome"><div class="welcome-symbol" aria-hidden="true">↗</div><div class="hero-kicker">FLOP NETWORK / OFFICIAL API</div><h1>Hôm nay bạn muốn khám phá gì?</h1><p class="hero-copy">Một không gian trò chuyện AI trên FLOP Testnet. Chọn broker miễn phí hoặc sử dụng gateway key của riêng bạn.</p>
+<div class="suggestion-row"><button class="suggestion" data-prompt="Explain how FLOP Network works in three simple sentences."><span class="mini-icon">✦</span><strong>Khám phá FLOP</strong><small>Hiểu decentralized inference</small></button><button class="suggestion" data-prompt="Give me a practical checklist for safe escrow payments on FLOP Testnet."><span class="mini-icon">◈</span><strong>Thanh toán an toàn</strong><small>ComputeChannel và escrow</small></button><button class="suggestion" data-prompt="Explain the difference between free broker inference and wallet-paid inference on FLOP Testnet."><span class="mini-icon">◎</span><strong>So sánh inference</strong><small>Broker và wallet-paid</small></button><button class="suggestion" data-prompt="Explain how to verify an Agent Voucher settlement on FLOP Testnet."><span class="mini-icon">↗</span><strong>Agent Voucher</strong><small>Xác minh settlement</small></button></div></div>
+<div id="history" class="messages" role="log" aria-live="polite" aria-label="Nội dung hội thoại"></div><div class="live-bar" id="thinking" hidden><span class="live-indicator"></span> Đang chờ FLOP AI phản hồi…</div></div></div>
+<div class="composer-wrap"><div class="request-state" id="requestState" data-state="idle"><span class="dot"></span><span id="status" role="status">Kết nối API để bắt đầu.</span></div><div class="composer"><textarea id="prompt" aria-label="Tin nhắn" maxlength="1000" placeholder="Hỏi FLOP AI bất cứ điều gì…" rows="2"></textarea><div class="composer-footer"><div class="composer-options"><select class="select-inline" id="model" aria-label="Chọn model" disabled><option value="">Chưa tải model</option></select><label class="escrow-control" for="tokens">Output <select class="select-inline" id="tokens" style="min-width:0;width:auto;padding:4px 6px"><option value="64">64</option><option value="128" selected>128</option><option value="256">256</option><option value="512">512</option></select></label></div><button id="send" class="send-btn" disabled aria-label="Gửi tin nhắn" title="Gửi tin nhắn">↑</button></div></div><p class="composer-note">Enter để gửi · Shift+Enter xuống dòng · Không nhập dữ liệu nhạy cảm · Không tự retry</p></div>
+</section>
+<aside class="account-panel" id="settingsPanel" aria-label="Cấu hình API">
+<div class="panel-card highlight"><div class="panel-header"><div style="display:flex;align-items:center;gap:9px"><div class="wallet-logo">✦</div><div><div class="panel-title">Kết nối FLOP AI</div><div class="panel-sub">Official API · Testnet</div></div></div><button class="menu-btn panel-close" id="closeSettings" aria-label="Đóng cấu hình">×</button></div>
+<div class="key-state" id="keyState" data-ready="false"><span class="dot"></span><span id="keyStatus">Chưa kết nối</span></div><label class="field-label" for="key">API key cá nhân</label><div class="key-row"><input class="key-input" id="key" type="password" autocomplete="off" spellcheck="false" placeholder="Nhập API key"><button id="toggleKey" type="button" aria-label="Hiện API key">Hiện</button></div>
+<div class="key-actions"><button class="panel-action" id="load">Kết nối</button><button class="panel-action secondary" id="clear">Xóa key</button></div><a class="help-link" id="keyLink" href="https://broker.testnet.flop.network/" target="_blank" rel="noopener noreferrer">Lấy API key miễn phí ↗</a><p class="text-muted" id="modeInfo"></p></div>
+<div class="panel-card"><div class="info-head">Phiên inference gần nhất</div><div class="stat-line"><span>Model</span><strong id="lastModel">—</strong></div><div class="stat-line"><span>Input tokens</span><strong id="inputTokens">—</strong></div><div class="stat-line"><span>Output tokens</span><strong id="outputTokens">—</strong></div><div class="stat-line"><span>Thời gian</span><strong id="latency">—</strong></div><div class="stat-line"><span>Kết quả</span><strong id="lastResult">Chưa có</strong></div></div>
+<div class="panel-card"><div class="info-head">Wallet & rewards</div><p class="text-muted">API response không phải bằng chứng settlement của ví. Free broker không tiêu FLOP cá nhân; gateway sử dụng allowance của key.</p><a class="panel-action secondary" href="https://chat.flop.network/" target="_blank" rel="noopener noreferrer">Inference funds chính thức ↗</a><a class="help-link" href="https://faucet.flop.network/" target="_blank" rel="noopener noreferrer">Testnet Faucet ↗</a></div>
+<p class="usage-note">Key và hội thoại không lưu đĩa. Chỉ gửi key đến origin API FLOP chính thức. Không nhập seed phrase, private key hay mật khẩu ví.</p></aside>
+<div class="mobile-shade" id="shade" hidden></div></div><script type="module" src="/gateway.js"></script></body></html>

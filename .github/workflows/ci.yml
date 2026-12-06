@@ -22,6 +22,8 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
       - run: node --check server.mjs
       - run: node --check public/app.js
+      - run: node --check public/gateway.js
+      - run: node --check scripts/gateway-chat.mjs
   live-readiness:
     if: github.head_ref == 'safechat-runtime-20261204' || github.head_ref == 'safechat-v03-mailbox'
     runs-on: ubuntu-latest
