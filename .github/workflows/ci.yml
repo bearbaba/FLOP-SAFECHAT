@@ -24,6 +24,7 @@ jobs:
       - run: node --check public/app.js
       - run: node --check public/gateway.js
       - run: node --check scripts/gateway-chat.mjs
+      - run: node --check scripts/targeted-readiness.mjs
   live-readiness:
     if: github.head_ref == 'safechat-runtime-20261204' || github.head_ref == 'safechat-v03-mailbox'
     runs-on: ubuntu-latest
@@ -35,6 +36,9 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci --ignore-scripts
+      - name: Historical miner leads (read-only; no wallet)
+        continue-on-error: true
+        run: node scripts/targeted-readiness.mjs
       - name: Read-only Testnet readiness (public development address; no signing)
         shell: bash
         run: |
