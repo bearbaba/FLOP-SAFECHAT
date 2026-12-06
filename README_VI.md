@@ -114,3 +114,7 @@ Không gửi lại prompt trong khi có channel chưa xác minh. Tự đối chi
 - Voucher Testnet không bảo đảm quy đổi token Mainnet
 
 Khi chưa hoàn tất kiểm tra end-to-end và rà soát bảo mật, đây là bản dành cho phát triển/đánh giá, **không phải hướng dẫn yêu cầu cộng đồng chi tiêu Test FLOP**.
+
+## Thử nghiệm mailbox chính thức — 06/12/2026
+
+Ưu tiên signed offer từ `https://mailbox.testnet.flop.network/api/session-offers`; giữ nguồn FLOPMesh/TensorMesh như nguồn cộng đồng, không coi listing là readiness. Nếu route advertisement trực tiếp trả 401/403/404, thử GET công khai `/api/endpoint-ads?miner=...` trên mailbox (route đọc này chưa được xác nhận live). Chỉ sử dụng ad qua xác minh chữ ký, genesis, miner, HTTPS origin, enclave key và độ mới, sau đó xác minh `/session/info-proof`. Không thử token, không vượt xác thực, không force-open. Nếu không có bằng chứng hợp lệ, không mở channel. Test giả lập không xác nhận miner thật; chạy `node scripts/preflight-check.mjs <dia-chi-cong-khai>` để kiểm tra không ký/không thanh toán.

@@ -33,10 +33,29 @@ export function createOfferRunner({runDirectSession,createRuntime,verifyAd,fetch
     if(target.origin!==endpoint)throw Error('Unexpected endpoint origin');
     return fetchImpl(url,{...init,redirect:'error',signal:init.signal??AbortSignal.timeout(12000)});
    };
+   const validAd=ad=>!!ad&&sameAccount(ad.account,input.miner)&&ad.endpoint===endpoint&&eq(ad.enclaveKey,o.enclaveKey)&&eq(ad.genesisHash,rt.genesisHash)&&Number.isSafeInteger(Number(ad.issuedAtMs))&&clock()-Number(ad.issuedAtMs)<=600000&&Number(ad.issuedAtMs)<=clock()+30000;
+   // Public discovery only. Never send credentials or try to bypass a worker's 401.
    const response=await exactFetch(endpoint+'/.well-known/flop-miner-endpoint.json');
-   if(!response.ok)throw Error('Miner endpoint advertisement HTTP '+response.status);
-   const ad=await verifyAd(await response.json(),rt.genesisHash);
-   if(!ad||!sameAccount(ad.account,input.miner)||ad.endpoint!==endpoint||!eq(ad.enclaveKey,o.enclaveKey)||!eq(ad.genesisHash,rt.genesisHash)||!Number.isSafeInteger(Number(ad.issuedAtMs))||clock()-Number(ad.issuedAtMs)>600000||Number(ad.issuedAtMs)>clock()+30000)throw Error('Miner advertisement identity, key or freshness mismatch');
+   let ad;
+   if(response.ok){
+    ad=await verifyAd(await response.json(),rt.genesisHash);
+   }else if([401,403,404].includes(response.status)){
+    // Experimental public mailbox read route. Availability and response shape vary.
+    // A signed advertisement from this feed is still untrusted until verified.
+    const mailbox=new URL('https://mailbox.testnet.flop.network/api/endpoint-ads');
+    mailbox.searchParams.set('miner',input.miner);
+    const read=await fetchImpl(mailbox.toString(),{redirect:'error',signal:AbortSignal.timeout(12000),headers:{accept:'application/json'}});
+    if(!read.ok)throw Error('Miner ad HTTP '+response.status+'; public mailbox ad HTTP '+read.status+'; no authorized endpoint proof');
+    const payload=await read.json();
+    const rows=Array.isArray(payload?.data)?payload.data:Array.isArray(payload)?payload:[payload?.data??payload];
+    for(const row of rows.slice(0,20)){
+     try{
+      const verified=await verifyAd(row,rt.genesisHash);
+      if(validAd(verified)){ad=verified;break}
+     }catch{/* Ignore malformed or mismatched signed records. */}
+    }
+   }else throw Error('Miner endpoint advertisement HTTP '+response.status);
+   if(!validAd(ad))throw Error('Miner advertisement identity, key or freshness mismatch');
    // SDK verifies a fresh challenge against exact chain/account/enclave/model.
    const info=await fetchInfo(endpoint,{genesisHash:rt.genesisHash,account:decodeAddress(input.miner),minerAddress:input.miner,enclaveKey:o.enclaveKey,modelIdentity:identity},exactFetch,AbortSignal.timeout(15000),2);
    const model=info?.modelIdentity;
@@ -55,7 +74,10 @@ export function createOfferRunner({runDirectSession,createRuntime,verifyAd,fetch
    const runtime=Object.assign(Object.create(rt),{resolveIdentity:async()=>identity,offers:async()=>[signed],chain});
    // SDK 0.15.0 explicitly forbids onPrepared with via=offer. The wrapped
    // chain call above persists the deterministic channel ID instead.
-   return await runDirectSession(input,runtime);
+   return await runDirectSession({...input,beforeOpen:async(method,args)=>{
+    if(!['openChannelWithOffer','openChannelWithProfiledOffer'].includes(method)||!eq(args?.[1],signed.minerSignature))throw Error('Selected signed offer changed or unsupported open method');
+    if(typeof beforeOpen==='function')await beforeOpen(method,args);
+   }},runtime);
   }catch(error){
    if(!submitted){const e=new Error('Preflight refused; no channel submitted: '+String(error?.message??error),{cause:error});e.code='SAFECHAT_PREFLIGHT_REFUSED';throw e}
    throw error;

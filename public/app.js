@@ -451,7 +451,7 @@ function renderState(s){
  $('netDot').classList.toggle('muted',!!s.error);
  const mInfo=s.minerDirectory;
  setText('minerInfo',mInfo?.error?'Miner directory error: '+mInfo.error:
-  state.miners.length+' readiness-checked miners from '+(mInfo?.source||'independent directory')+'. Not official. Verify the miner, model and signing details.');
+  state.miners.length+' readiness-checked miners from '+(mInfo?.source||'independent directory')+'. Community feeds are not official; each offer still requires verification.');
  showMinerOptions(state.miners);
  renderChats(s.chats||[],s.activeChatId);
  renderSessionTracker(s);
