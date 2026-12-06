@@ -14,10 +14,10 @@ export function allowedPaidEndpoint(value){
 }
 const hex=v=>signatureHex(v);
 const eq=(a,b)=>!!hex(a)&&hex(a)===hex(b);
-export function createOfferRunner({runDirectSession,createRuntime,verifyAd,fetchInfo,channelId,decodeAddress,riskScreen=null,fetchImpl=fetch,clock=Date.now}){
+export function createOfferRunner({runDirectSession,createRuntime,verifyAd,fetchInfo,channelId,decodeAddress,riskScreen=null,estimateOpen=null,fetchImpl=fetch,clock=Date.now}){
  return async function run(options){
   const {onPrepared,beforeOpen,...input}=options;
-  let submitted=false;
+  let submitted=false,openingChecked=false;
   try{
    if(input.via!=='offer'||typeof onPrepared!=='function')throw Error('Signed offer and durable journal required');
    const endpoint=allowedPaidEndpoint(input.endpoint);
@@ -49,6 +49,7 @@ export function createOfferRunner({runDirectSession,createRuntime,verifyAd,fetch
     if(prop==='forceOpen')return async()=>{throw Error('Force-open disabled')};
     if(prop==='openChannelWithOffer')return async open=>{
      if(!eq(open.minerSignature,signed.minerSignature)||open.offer.nonce!==o.nonce||open.escrow!==input.maxFlop)throw Error('Selected offer changed');
+     if(estimateOpen&&!openingChecked)throw Error('Required SDK beforeOpen cost check was not called');
      if(riskScreen)await riskScreen(input.api,input.miner);
      const id=channelId(rt.genesisHash,decodeAddress(rt.agentAddress),decodeAddress(input.miner),o.nonce);
      await onPrepared({channelId:id}); // atomic journal callback runs before chain submission
@@ -61,8 +62,11 @@ export function createOfferRunner({runDirectSession,createRuntime,verifyAd,fetch
    // SDK 0.15.0 explicitly forbids onPrepared with via=offer. The wrapped
    // chain call above persists the deterministic channel ID instead.
    return await runDirectSession({...input,beforeOpen:async(...args)=>{
-    if(!['openChannelWithOffer','openChannelWithProfiledOffer'].includes(args[0]))throw Error('Unsupported open method');
+    if(!['openChannelWithOffer','openChannelWithProfiledOffer'].includes(args[0])||!Array.isArray(args[1])||!eq(args[1][1],signed.minerSignature))throw Error('Selected signed offer changed or unsupported open method');
+    if(riskScreen)await riskScreen(input.api,input.miner);
+    if(estimateOpen)await estimateOpen({api:input.api,method:args[0],args:args[1],address:rt.agentAddress,escrow:input.maxFlop});
     if(typeof beforeOpen==='function')await beforeOpen(...args);
+    openingChecked=true;
    }},runtime);
   }catch(error){
    if(!submitted){const e=new Error('Preflight refused; no channel submitted: '+String(error?.message??error),{cause:error});e.code='SAFECHAT_PREFLIGHT_REFUSED';throw e}
