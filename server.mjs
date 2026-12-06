@@ -8,6 +8,7 @@ import {createLocalServer} from './src/http.mjs';
 import {createMinerDiscovery} from './src/miners.mjs';
 import {createCombinedDiscovery} from './src/combined-discovery.mjs';
 import {createOfferRunner} from './src/offer-runner.mjs';
+import {requireChainRiskScreen} from './src/chain-risk.mjs';
 import {createReadyDirectory,makeReadOnlyProbe} from './src/ready-directory.mjs';
 import {createDirectSessionRuntime} from './node_modules/@flop-labs/sdk/dist/compute-channel/direct-session-chain.js';
 import {fetchProvenSessionInfo} from './node_modules/@flop-labs/sdk/dist/compute-channel/peer-info.js';
@@ -34,7 +35,7 @@ const miners=validateMiners(JSON.parse(fs.readFileSync('config/miners.json','utf
 for(const m of miners){if(encodeAddress(decodeAddress(m.miner),42)!==m.miner)throw Error('Invalid Testnet miner account in config: '+m.id)}
 const tensor=createMinerDiscovery({decodeAddress,encodeAddress});
 const directory=createCombinedDiscovery({api:chain,tensor,decodeAddress,encodeAddress});
-const adapter={createRuntime:createDirectSessionRuntime,verifyAd:verifyMinerEndpointAd,fetchInfo:fetchProvenSessionInfo,channelId:channelIdV1,decodeAddress};
+const adapter={riskScreen:requireChainRiskScreen,createRuntime:createDirectSessionRuntime,verifyAd:verifyMinerEndpointAd,fetchInfo:fetchProvenSessionInfo,channelId:channelIdV1,decodeAddress};
 const safeSdk={...sdk,runDirectSession:createOfferRunner({...adapter,runDirectSession:sdk.runDirectSession})};
 const readOnly=createOfferRunner({...adapter,runDirectSession:async()=>({preflight:true})});
 const readyDirectory=createReadyDirectory({directory,probe:makeReadOnlyProbe({run:readOnly,api:chain})});

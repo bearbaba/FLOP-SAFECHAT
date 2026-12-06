@@ -1,0 +1,6 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {inspectChainRisk,requireChainRiskScreen} from '../src/chain-risk.mjs';
+function api(mult='1000000000000000000',rate='4096',version='1014047'){return {rpc:{chain:{getFinalizedHead:async()=> '0xfinal'}},at:async()=>({runtimeVersion:{specVersion:version},query:{transactionPayment:{nextFeeMultiplier:async()=>mult},computeChannel:{minerCapacityReservationRate:async()=>rate}}})}}
+test('current reported high fee multiplier and low miner rate are rejected independently',async()=>{for(const [m,r,code] of [['445000000000000000000','5000','FEE_MULTIPLIER_HIGH'],['1000000000000000000','265','CAPACITY_RATE_LOW']])await assert.rejects(requireChainRiskScreen(api(m,r),'miner'),new RegExp(code))});
+test('passing screening does not imply exact fee or free capacity proof',async()=>{const r=await requireChainRiskScreen(api(),'miner');assert.equal(r.blocked,false);assert.equal(r.exactFeeBoundVerified,false);assert.equal(r.capacityAvailabilityVerified,false)});
+test('unknown runtime, missing or malformed storage fails closed',async()=>{for(const a of [api('1','5000','1014046'),api('NaN'),api('1',{isNone:true}),{}])await assert.rejects(inspectChainRisk(a,'miner'))});

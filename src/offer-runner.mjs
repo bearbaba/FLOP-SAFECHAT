@@ -14,13 +14,14 @@ export function allowedPaidEndpoint(value){
 }
 const hex=v=>signatureHex(v);
 const eq=(a,b)=>!!hex(a)&&hex(a)===hex(b);
-export function createOfferRunner({runDirectSession,createRuntime,verifyAd,fetchInfo,channelId,decodeAddress,fetchImpl=fetch,clock=Date.now}){
+export function createOfferRunner({runDirectSession,createRuntime,verifyAd,fetchInfo,channelId,decodeAddress,riskScreen=null,fetchImpl=fetch,clock=Date.now}){
  return async function run(options){
   const {onPrepared,beforeOpen,...input}=options;
   let submitted=false;
   try{
    if(input.via!=='offer'||typeof onPrepared!=='function')throw Error('Signed offer and durable journal required');
    const endpoint=allowedPaidEndpoint(input.endpoint);
+   if(riskScreen)await riskScreen(input.api,input.miner);
    const rt=await createRuntime(input);
    const identity=await rt.resolveIdentity();
    const offers=await rt.offers(identity);
@@ -48,6 +49,7 @@ export function createOfferRunner({runDirectSession,createRuntime,verifyAd,fetch
     if(prop==='forceOpen')return async()=>{throw Error('Force-open disabled')};
     if(prop==='openChannelWithOffer')return async open=>{
      if(!eq(open.minerSignature,signed.minerSignature)||open.offer.nonce!==o.nonce||open.escrow!==input.maxFlop)throw Error('Selected offer changed');
+     if(riskScreen)await riskScreen(input.api,input.miner);
      const id=channelId(rt.genesisHash,decodeAddress(rt.agentAddress),decodeAddress(input.miner),o.nonce);
      await onPrepared({channelId:id}); // atomic journal callback runs before chain submission
      submitted=true;
