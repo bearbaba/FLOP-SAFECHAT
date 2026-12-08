@@ -31,6 +31,11 @@ jobs:
       - name: Historical miner leads (read only)
         continue-on-error: true
         run: node scripts/targeted-readiness.mjs
+      - name: Public faucet diagnostics (GET only)
+        run: node scripts/faucet-readiness.mjs
+      - name: Verify current signed offers without a signer
+        continue-on-error: true
+        run: node scripts/verified-offers.mjs
       - name: Preflight (synthetic address, never sign or submit)
         shell: bash
         run: |
