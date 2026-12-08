@@ -1,0 +1,47 @@
+name: V04 read-only SDK qualification
+on:
+  push:
+    branches: [safechat-v04-runtime-qualification]
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve exact SDK and regenerate lockfile in CI only
+        run: npm install --package-lock-only --ignore-scripts --save-exact @flop-labs/sdk@0.16.0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-sdk-016-lock
+          path: |
+            package.json
+            package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - name: Verify SDK imports
+        run: node --input-type=module -e "await import('@flop-labs/sdk'); await import('@polkadot/util-crypto')"
+      - run: npm audit --omit=dev --audit-level=high
+      - name: Historical miner leads (read only)
+        continue-on-error: true
+        run: node scripts/targeted-readiness.mjs
+      - name: Preflight (synthetic address, never sign or submit)
+        shell: bash
+        run: |
+          set -o pipefail
+          ADDRESS=$(node --input-type=module -e "import {encodeAddress,cryptoWaitReady} from '@polkadot/util-crypto'; await cryptoWaitReady(); console.log(encodeAddress(new Uint8Array(32).fill(42),42))")
+          node scripts/preflight-check.mjs "$ADDRESS" | tee readiness.log
+          grep -E '^PAYMENT_SENT: NO$' readiness.log
+          grep -E '^READY: [1-9][0-9]*$' readiness.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: read-only-preflight
+          path: readiness.log
+          if-no-files-found: ignore

@@ -1,0 +1,7 @@
+# V0.4 qualification (2026-12-08)
+Experimental branch only. Do not deploy or use for payment.
+Official SDK baseline: https://docs.flop.network/docs/sdk-references (0.16.0; runtime 1014049).
+Keep the existing 5x fee guard, opening fee estimate guard, recovery reserve and signer restrictions. The workflow generates a candidate lockfile in CI, uploads it, installs it and runs unit tests and read-only preflight. Commit the generated lockfile only after reviewing it and verifying compatibility, including SDK opening callbacks, profiled offer handling, journal and settlement paths. A preflight pass is not proof of settlement or adequate capacity.
+User-reported gateway error: miner rate 46 and 90 blocks gives reported capacity 4140 G_n versus required 1228800 G_n. Do not reuse that workload estimate for other models or offers; require exact validated workload/capacity before payment. Never modify a miner's capacity rate on behalf of its operator.
+User-reported Faucet error HTML instead of JSON: preserve pending/unknown claim state, do not retry or submit automatically. Reconcile previous grant finality and finalized independent-recipient spend >= 0.5 FLOP since grant. OPEN, indexer ready, balance increases and voucher UI totals alone do not establish eligibility.
+Next gates: review generated lockfile; verify SDK preflight compatibility and fresh signed readiness; obtain finalized grant/settlement proof for the existing wallet. User authorization is required for any transaction. No scheduler activation, claim, signing or force-open.

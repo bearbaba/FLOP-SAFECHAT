@@ -9,7 +9,7 @@ export async function inspectChainRisk(api,miner){
  const head=await api.rpc.chain.getFinalizedHead();
  const at=await api.at(head);
  const runtime=uint((await api.rpc.state.getRuntimeVersion(head))?.specVersion,'Runtime version');
- if(![1014042n,1014047n].includes(runtime))throw Error('Unsupported runtime for local fee policy: '+runtime);
+ if(![1014042n,1014047n,1014049n].includes(runtime))throw Error('Unsupported runtime for local fee policy: '+runtime);
  if(!at.query?.transactionPayment?.nextFeeMultiplier||!at.query?.computeChannel?.minerCapacityReservationRate)throw Error('Required fee/capacity storage unavailable');
  const multiplier=uint(await at.query.transactionPayment.nextFeeMultiplier(),'Fee multiplier');
  if(multiplier===0n)throw Error('Invalid zero fee multiplier');
